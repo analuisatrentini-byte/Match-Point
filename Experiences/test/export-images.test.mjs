@@ -213,7 +213,8 @@ for(const [format,[width,height]] of Object.entries(bingoSizes))test(`Bingo expo
     'the serialized preview differs only by the editor attributes');
   assert.match(svg,/class="bingo-preview theme-grass"/);
   assert.match(svg,/class="bingo-card-title">My card</);
-  assert.match(svg,/class="bingo-card-byline">Maya</);
+  assert.match(svg,/class="bingo-card-byline">YOUR SEASON\. YOUR CALL\.</);
+  assert.doesNotMatch(svg,/>Maya</);
   assert.match(svg,/class="bingo-cell is-done[^"]*"[^>]*><span>Prediction 1<\/span><\/button>/);
   assert.match(svg,/\.theme-grass \.bingo-cell\.is-done:after\{content:/);
   assert.doesNotMatch(svg,removedGrassNote);
@@ -225,7 +226,7 @@ for(const [format,[width,height]] of Object.entries(bingoSizes))test(`Bingo expo
   const art=thumbnail(card,format);
   const text=art.painted.map(x=>x.text).join(' ');
   assert.doesNotMatch(text,removedGrassNote);
-  assert.match(text,/My card/);assert.match(text,/Maya/);
+  assert.match(text,/My card/);assert.doesNotMatch(text,/Maya/);
   for(let i=1;i<=9;i++)assert.ok(text.replace(/\s/g,'').includes(`Prediction${i}`));
   assert.ok(art.painted.some(p=>p.text==='✓'||p.text==='♥')||art.paths.length>0,'artwork includes the indicator');
 });
@@ -252,7 +253,8 @@ test('a format change cancels stale Bingo downloads without resetting Portuguese
   for(const content of [preview,svg]){
     assert.match(content,/lang="pt-BR"/);
     assert.match(content,/theme-grass" data-decor="off"/);
-    for(const text of [card.title,card.author,card.phrase,...card.cells.map(c=>c.text)])assert.ok(content.includes(text));
+    for(const text of [card.title,card.phrase,...card.cells.map(c=>c.text)])assert.ok(content.includes(text));
+    assert.doesNotMatch(content,/Maya/);
     assert.doesNotMatch(content,removedGrassNote);
   }
   assert.deepEqual(card,saved);

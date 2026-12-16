@@ -307,13 +307,20 @@ test('Bingo gallery stages match feed previews for all current themes',async()=>
   const h=harness();
   await h.click('start');
   h.change('b-format','feed');
-  h.input('b-author','Cláudia');
+  assert.doesNotMatch(h.app.innerHTML,/Your name or username|Seu nome ou usuário|id="b-author"/);
+  h.api.get().state.author='Cláudia';
+  h.api.saveDraft();
   await h.click('mark');
   for(const theme of ['club','clay','grass','hard','scoreboard']){
     await h.click('theme',{value:theme});
     const art=vm.runInContext("stageHTML(state.theme,'feed')",h.context);
     assert.ok(vm.runInContext('previewHTML()',h.context).includes(art));
-    assert.ok(art.includes('Cláudia'));
+    assert.doesNotMatch(art,/Cláudia/);
+    assert.ok(art.includes('YOUR SEASON. YOUR CALL.'));
     assert.ok(art.includes('bingo-cell is-done'));
   }
+  const resumed=harness({initialStore:h.store});
+  await resumed.click('resume');
+  assert.equal(resumed.api.get().state.author,'Cláudia','legacy metadata remains saved for compatibility');
+  assert.doesNotMatch(resumed.app.innerHTML,/Cláudia|Your name or username|Seu nome ou usuário|id="b-author"/);
 });

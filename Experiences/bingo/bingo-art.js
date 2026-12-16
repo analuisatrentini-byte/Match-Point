@@ -101,8 +101,8 @@ export function drawBingoArt(ctx,state,{width:w,height:h,brandImage,language='en
   const title=state.title||'My tennis bingo',displayTitle=['hard','ticket','scoreboard','clay'].includes(theme)?title.toUpperCase():title;const titleSize=fit(ctx,displayTitle,board*(hasMotif?.73:.9),Math.round(board*.068),['hard','ticket','scoreboard'].includes(theme)?'900':'italic',family);
   if(!titleSize)throw new Error(language==='pt'?'Título longo demais para exportar. Encurte e tente novamente.':'Title is too long to export. Shorten it and try again.');
   ctx.font=`${['hard','ticket','scoreboard'].includes(theme)?'900':'italic'} ${titleSize}px ${family}`;ctx.fillStyle=theme==='scoreboard'?accent:ink;ctx.fillText(displayTitle,board*.05,board*.192);
-  const subtitle=[state.author||'',state.phrase||''].filter(Boolean).join('  /  ')||'YOUR SEASON. YOUR CALL.';
-  let sub=fit(ctx,subtitle,board*.9,Math.round(board*.02),'700','sans-serif',8);if(!sub)throw new Error(language==='pt'?'Nome ou frase longos demais para exportar. Encurte e tente novamente.':'Name or phrase is too long to export. Shorten it and try again.');
+  const subtitle=state.phrase||'YOUR SEASON. YOUR CALL.';
+  let sub=fit(ctx,subtitle,board*.9,Math.round(board*.02),'700','sans-serif',8);if(!sub)throw new Error(language==='pt'?'Frase longa demais para exportar. Encurte e tente novamente.':'Phrase is too long to export. Shorten it and try again.');
   ctx.font=`700 ${sub}px sans-serif`;ctx.fillText(subtitle,board*.05,board*.224);
   const n=state.size,gx=board*(['club','vintage','ticket','diary'].includes(theme)?.07:.05),gy=board*.257,grid=board*(['club','vintage','ticket','diary'].includes(theme)?.86:.9),c=grid/n;
   const cellBg={club:'#e8eddd',vintage:bg,clay:'#f5e3cb',grass:'#f5f0e5',hard:'#093c9d',diary:'#fff8e9',ticket:bg,love:'#fff3ee',editorial:bg,scoreboard:'#172820'};
