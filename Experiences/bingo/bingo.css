@@ -1,0 +1,256 @@
+:root{color-scheme:dark;--ink:#f5f1e7;--muted:#c3bfcb;--purple:#180d31;--lime:#9df5a5;--line:rgba(255,255,255,.18);--serif:Georgia,'Times New Roman',serif;--sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#110b1f;color:var(--ink);font-family:var(--sans);min-width:320px}a{color:inherit}button,input,select,textarea{font:inherit}button,a,select,input,textarea{touch-action:manipulation}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--lime);outline-offset:3px}button:disabled{cursor:not-allowed;opacity:.48}.bingo-masthead{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:20px;padding:0 clamp(20px,5vw,80px);background:#120b20}.bingo-brand{font-weight:900;font-size:15px;letter-spacing:-.07em;text-decoration:none;line-height:.9;white-space:nowrap}.bingo-brand em{font-style:normal;color:var(--lime)}.bingo-brand small{display:block;font:600 7px var(--sans);letter-spacing:.16em;padding-left:23px;margin-top:5px}.bingo-brand-mark{display:inline-grid;place-items:center;background:var(--lime);color:#171022;width:18px;height:18px;font-size:13px;border-radius:50%;vertical-align:2px;letter-spacing:0}.bingo-masthead nav{margin-left:auto;display:flex;gap:25px;font-size:10px;font-weight:800;letter-spacing:.13em}.bingo-masthead nav a{text-decoration:none;color:#c7c0cf}.bingo-masthead nav [aria-current]{color:var(--lime)}.bingo-lang{border:0;background:none;color:var(--muted);font-size:11px;font-weight:800;white-space:nowrap}.bingo-footer{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;padding:26px clamp(20px,5vw,80px);font-size:9px;letter-spacing:.16em;font-weight:800;color:#b8b1c1}.bingo-toast{position:fixed;z-index:50;right:18px;bottom:18px;max-width:min(400px,90vw);padding:14px 18px;background:#e5ffe3;color:#12251a;border-radius:6px;font-size:14px;box-shadow:0 10px 35px #0007;display:none}.bingo-toast.show{display:block}.bingo-loading{padding:80px;text-align:center}
+.bingo-hero{position:relative;overflow:hidden;min-height:590px;display:grid;grid-template-columns:1fr minmax(330px,.9fr);align-items:center;gap:60px;padding:80px clamp(24px,7vw,110px) 88px;background:#25124b}.bingo-hero:before{content:'';position:absolute;inset:16px;border:1px solid #ffffff1a;pointer-events:none}.bingo-hero-copy{position:relative;z-index:1;max-width:670px}.bingo-kicker{font-size:11px;letter-spacing:.19em;font-weight:850;color:var(--lime);text-transform:uppercase}.bingo-hero h1{font-family:var(--serif);font-size:clamp(64px,7.8vw,120px);line-height:.87;letter-spacing:-.055em;font-weight:normal;margin:22px 0}.bingo-hero h1 em{color:var(--lime);font-weight:normal}.bingo-hero .bingo-intro{font-size:clamp(16px,1.45vw,19px);line-height:1.65;max-width:450px;color:#d9d3e1}.bingo-primary,.bingo-secondary,.bingo-quiet{border:0;display:inline-flex;align-items:center;justify-content:center;gap:12px;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:.015em;padding:15px 20px;border-radius:3px}.bingo-primary{background:var(--lime);color:#17251b}.bingo-primary:hover{background:#c6ffca}.bingo-secondary{background:transparent;color:var(--ink);border:1px solid #ffffff68}.bingo-secondary:hover,.bingo-quiet:hover{background:#ffffff12}.bingo-quiet{background:transparent;color:var(--ink);padding:8px 10px}.bingo-hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}.bingo-hero-note{font-size:11px;color:#c6bfd2;margin-top:18px}.bingo-hero-art{position:relative;max-width:510px;width:100%;justify-self:center;transform:rotate(4deg);filter:drop-shadow(0 25px 30px #07020e88)}.bingo-hero-art .bingo-preview-head{display:flex;justify-content:space-between;align-items:end;background:#b9f6ae;color:#132817;padding:15px 17px}.bingo-preview-head strong{font:italic 36px var(--serif);line-height:1}.bingo-preview-head span{font-size:9px;letter-spacing:.12em;font-weight:800}.bingo-hero-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#103221;padding:3px}.bingo-hero-grid span{aspect-ratio:1;background:#e7f3d8;color:#173021;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font:700 clamp(11px,1.25vw,16px)/1.2 var(--sans)}.bingo-hero-grid span:nth-child(2),.bingo-hero-grid span:nth-child(6){background:#496a4e;color:#fff}.bingo-hero-grid span:nth-child(5){background:#c2f9ae;font:italic 30px var(--serif)}.bingo-ticker{border-top:1px solid #ffffff2d;border-bottom:1px solid #ffffff2d;background:#b8f7b8;color:#1a2c20;padding:13px clamp(24px,7vw,110px);display:flex;justify-content:space-between;gap:10px;font-size:10px;font-weight:900;letter-spacing:.14em}.bingo-explainer{padding:68px clamp(24px,7vw,110px);display:grid;grid-template-columns:1fr 1fr;gap:40px;max-width:1500px;margin:auto}.bingo-explainer h2{font:normal clamp(38px,4vw,58px)/1.05 var(--serif);letter-spacing:-.03em;margin:12px 0}.bingo-explainer p{color:#cec8d4;line-height:1.7;max-width:550px}.bingo-steps{display:grid;gap:0}.bingo-step{display:flex;align-items:flex-start;gap:20px;padding:17px 0;border-top:1px solid var(--line)}.bingo-step span{font:italic 23px var(--serif);color:var(--lime)}.bingo-step strong{font-size:14px}.bingo-step p{margin:5px 0 0;font-size:13px;line-height:1.5}
+.bingo-workspace{max-width:1500px;margin:auto;padding:36px clamp(18px,4vw,60px) 80px}.bingo-workspace-head{display:flex;align-items:end;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding:0 0 24px;margin-bottom:26px}.bingo-workspace-head h1{font:normal clamp(38px,5vw,70px)/.95 var(--serif);letter-spacing:-.04em;margin:10px 0 0}.bingo-workspace-head p{font-size:13px;color:var(--muted);max-width:420px;line-height:1.5}.bingo-layout{display:grid;grid-template-columns:minmax(280px,370px) minmax(0,1fr);gap:clamp(22px,4vw,68px);align-items:start}.bingo-editor{min-width:0}.bingo-group{padding:20px 0;border-bottom:1px solid var(--line)}.bingo-group:first-child{padding-top:0}.bingo-group h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 13px;color:#e1d9e7}.bingo-group p{font-size:12px;color:#c2bbc8;line-height:1.5;margin:7px 0}.bingo-label{font-size:11px;color:#d9d1df;font-weight:700;display:block;margin:13px 0 6px}.bingo-control,.bingo-editor input,.bingo-editor select,.bingo-editor textarea{width:100%;padding:12px 13px;background:#211932;color:#f7f4f5;border:1px solid #ffffff38;border-radius:3px}.bingo-editor textarea{resize:vertical;min-height:86px}.bingo-inline{display:flex;flex-wrap:wrap;gap:7px}.bingo-choice{border:1px solid #ffffff3b;color:#e9e3ed;background:transparent;padding:9px 12px;border-radius:2px;font-size:12px}.bingo-choice[aria-pressed=true]{background:var(--lime);color:#18231c;border-color:var(--lime);font-weight:800}.bingo-size .bingo-choice{flex:1}.bingo-library{max-height:190px;overflow:auto;margin:8px 0;border-top:1px solid var(--line)}.bingo-library button{display:block;text-align:left;width:100%;padding:11px 4px;color:#f2edf2;background:none;border:0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.35}.bingo-library button:hover{color:var(--lime)}.bingo-library small{display:block;color:#b5adb9;font-size:10px;margin-top:3px;text-transform:uppercase;letter-spacing:.07em}.bingo-inline-buttons{display:flex;flex-wrap:wrap;gap:8px}.bingo-action{background:none;border:1px solid #ffffff50;color:#f7f3f6;border-radius:3px;padding:10px 12px;font-size:12px;font-weight:700}.bingo-action:hover{background:#ffffff12}.bingo-cell-tools{background:#241a37;border-left:3px solid var(--lime);padding:14px}.bingo-cell-tools h3{font-size:13px;margin:0}.bingo-readonly{background:#e9f5dc;color:#203626;padding:13px;font-size:13px;line-height:1.45;margin-bottom:18px;border-radius:3px}.bingo-preview-wrap{position:sticky;top:18px}.bingo-preview-top{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#d7cfe0;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;margin-bottom:12px}.bingo-preview{--card-bg:#dcebd1;--card-ink:#183423;--card-accent:#406d4c;background:var(--card-bg);color:var(--card-ink);padding:clamp(14px,3vw,32px);border:1px solid #fff2;box-shadow:0 20px 60px #0004}.bingo-card-overline{display:flex;justify-content:space-between;font-size:clamp(8px,1vw,10px);font-weight:850;letter-spacing:.14em;text-transform:uppercase}.bingo-card-title{font:italic clamp(30px,4.1vw,60px)/.98 var(--serif);letter-spacing:-.045em;margin:19px 0 5px;overflow-wrap:anywhere}.bingo-card-byline{font-size:11px;font-weight:700;min-height:16px;margin-bottom:20px}.bingo-grid{display:grid;grid-template-columns:repeat(var(--grid),minmax(0,1fr));gap:2px;background:var(--card-ink);border:2px solid var(--card-ink)}.bingo-cell{min-width:0;aspect-ratio:1;position:relative;background:var(--card-bg);color:var(--card-ink);border:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:clamp(3px,.8vw,11px);font-size:clamp(10px,1.18vw,16px);font-weight:750;line-height:1.14;overflow-wrap:anywhere}.bingo-grid[data-size='5'] .bingo-cell{font-size:clamp(8px,.95vw,13px)}.bingo-cell[aria-selected=true]{box-shadow:inset 0 0 0 3px var(--card-accent);z-index:1}.bingo-cell.is-done{background:var(--card-accent);color:#fff}.bingo-cell.is-done:after{content:'✓';position:absolute;top:3px;right:6px;font-size:13px}.bingo-cell.empty{color:color-mix(in srgb,var(--card-ink),transparent 48%);font-weight:500}.bingo-card-foot{display:flex;justify-content:space-between;gap:12px;margin-top:16px;font-size:9px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}.bingo-progress{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:12px;color:#d1cad7;margin-top:14px}.bingo-progress strong{color:var(--lime)}.bingo-history{max-height:170px;overflow:auto;padding:0;list-style:none}.bingo-history li{padding:8px 0;border-top:1px solid var(--line);font-size:11px;color:#c8c1ce;line-height:1.4}.bingo-history time{color:#968b9c;margin-right:7px}.bingo-after{margin-top:70px;padding:28px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:30px;align-items:end}.bingo-after h2{font:normal 36px var(--serif);margin:8px 0}.bingo-after p{color:#c8c1ce;font-size:14px;line-height:1.5;margin:0;max-width:600px}.bingo-after a{white-space:nowrap}
+@media(max-width:850px){.bingo-hero{grid-template-columns:1fr;gap:45px;padding-top:65px}.bingo-hero-art{max-width:400px;transform:rotate(2deg)}.bingo-layout{grid-template-columns:1fr}.bingo-preview-wrap{position:static;grid-row:1}.bingo-workspace-head{align-items:start;flex-direction:column}.bingo-editor{grid-row:2}.bingo-explainer{grid-template-columns:1fr}.bingo-after{align-items:start;flex-direction:column}.bingo-masthead{height:68px}.bingo-masthead nav{gap:12px;font-size:9px}.bingo-ticker span:nth-child(2){display:none}.bingo-cell{font-size:clamp(10px,2.8vw,16px)}.bingo-grid[data-size='5'] .bingo-cell{font-size:clamp(8px,2.15vw,12px)}}
+@media(max-width:480px){.bingo-masthead{gap:8px;padding-inline:15px}.bingo-masthead nav{font-size:8px;gap:8px}.bingo-brand{font-size:12px}.bingo-brand small{font-size:6px}.bingo-hero h1{font-size:64px}.bingo-hero{padding:55px 24px 65px}.bingo-card-title{font-size:37px}.bingo-grid[data-size='5'] .bingo-cell{font-size:clamp(8px,2.35vw,11px)}.bingo-footer{font-size:8px}.bingo-ticker{font-size:8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
+
+.app-brand-icon{display:inline-block;width:1.25em;height:1.25em;object-fit:cover;border-radius:.22em;vertical-align:-.25em;flex:none}.brand-inline{display:inline-flex;align-items:center;gap:.35em}.brand .app-brand-icon,.bingo-brand .app-brand-icon{width:2.1rem;height:2.1rem;vertical-align:middle}.bingo-brand{gap:.4rem}.bingo-brand small{margin-left:.35rem}
+
+/* The round crop displays only the tennis ball from the official app icon. */
+.app-brand-icon{background-image:url('/shared/brand-mark.png?v=20261215');background-size:250% 250%;background-position:80% 47%;background-repeat:no-repeat;border-radius:50%;object-fit:unset}.bingo-brand{font-size:18px}.bingo-brand .app-brand-icon{width:2.5rem;height:2.5rem}.bingo-footer-app{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}.bingo-footer a{display:inline-flex;align-items:center;min-height:32px}.bingo-footer>.brand-inline{white-space:nowrap}@media(max-width:680px){.bingo-footer{flex-wrap:wrap}}.bingo-download-app{display:inline-flex;align-items:center;gap:.5rem;color:var(--lime);font-size:11px;text-decoration:none}.bingo-download-app:hover{text-decoration:underline}.bingo-social{color:#e8e1ee;font-size:11px;letter-spacing:.04em;text-transform:none}@media(max-width:480px){.bingo-brand{font-size:14px}.bingo-brand .app-brand-icon{width:2.15rem;height:2.15rem}.bingo-footer{align-items:flex-start;flex-wrap:wrap}.bingo-download-app,.bingo-social{font-size:10px}}
+
+/* The signature belongs to the card in both the preview and image. */
+.bingo-card-signature{align-items:center;gap:.35rem;letter-spacing:.02em;text-transform:none;font-size:clamp(9px,1.1vw,13px)}
+.bingo-card-signature a{color:var(--card-ink);text-decoration:none;font-weight:850;white-space:nowrap}.bingo-card-signature a:hover{text-decoration:underline}.bingo-card-download{display:inline-flex;align-items:center;gap:.25rem}.bingo-card-download .app-brand-icon{width:2.1em;height:1.25em}
+
+/* Full original mark, including its motion trail, on a transparent background. */
+.app-brand-icon{width:2.2em;height:1.25em;background:url("/shared/brand-mark.png?v=20261215") center / 122% auto no-repeat;border-radius:0;object-fit:unset;vertical-align:-.25em}
+.bingo-brand .app-brand-icon{width:4.2rem;height:2.4rem}.bingo-card-download .app-brand-icon{width:2.2em;height:1.25em}@media(max-width:480px){.bingo-brand .app-brand-icon{width:3.5rem;height:2rem}}
+
+/* Collectible theme gallery: the small boards mirror each theme's visual language. */
+.theme-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.theme-gallery{display:flex;flex-wrap:wrap;justify-content:center}
+.theme-gallery .theme-option{flex:0 1 calc((100% - 20px)/3)}
+.bingo-surprise{margin-top:12px}
+.theme-option{min-width:0;text-align:left;border:1px solid #ffffff39;background:#1b1428;color:#f5f1e7;padding:5px;cursor:pointer}
+.theme-option[aria-pressed=true]{border:2px solid #a8f4a5;padding:4px;box-shadow:0 0 0 1px #a8f4a5}
+.theme-option-name{display:block;font-size:10px;font-weight:750;line-height:1.25;padding:8px 2px 3px}
+.theme-mini{aspect-ratio:4/5;display:flex;flex-direction:column;gap:4%;padding:7%;background:var(--card-bg);color:var(--card-ink);overflow:hidden;position:relative}
+.theme-mini-art{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.theme-option .theme-mini:has(.theme-mini-art){border:none;outline:none;padding:0}
+.theme-mini .mini-head,.theme-mini .mini-foot{font:800 clamp(5px,.53vw,7px)/1 var(--sans);letter-spacing:.06em}
+.theme-mini .mini-title{font:italic clamp(12px,1.5vw,20px)/1 var(--serif)}
+.theme-mini .mini-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;flex:1;background:var(--card-ink);border:1px solid var(--card-ink)}
+.theme-mini .mini-grid i{background:var(--card-bg)}.theme-mini .mini-grid i:nth-child(5){background:var(--card-accent)}
+.theme-mini .mini-foot{margin-top:auto;border-top:1px solid currentColor;padding-top:4px}
+.theme-club{--card-bg:#f1ead4;--card-ink:#183b2d;--card-accent:#315a3c}
+.theme-clay{--card-bg:#f5e9d6;--card-ink:#6c3125;--card-accent:#bc593d}
+.theme-grass{--card-bg:#f6f4e9;--card-ink:#254936;--card-accent:#a590b5}
+.theme-hard{--card-bg:#074ec7;--card-ink:#e7ff63;--card-accent:#b7fa4a}
+.theme-diary{--card-bg:#f6e5cf;--card-ink:#49342c;--card-accent:#bc645a}
+.theme-ticket{--card-bg:#f4e9cf;--card-ink:#392c26;--card-accent:#ae4836}
+.theme-love{--card-bg:#ffe8e3;--card-ink:#942f3a;--card-accent:#d74057}
+.theme-editorial{--card-bg:#f9f8f2;--card-ink:#151515;--card-accent:#303030}
+.theme-scoreboard{--card-bg:#101a18;--card-ink:#e9f2d2;--card-accent:#cafa5d}
+.bingo-preview[class*='theme-']{position:relative;overflow:hidden;isolation:isolate}
+.bingo-preview[class*='theme-'] .bingo-grid{position:relative;z-index:1}
+.bingo-card-phrase{font:italic clamp(10px,1.2vw,14px)/1.3 var(--serif);margin:-12px 0 14px;overflow-wrap:anywhere}
+.bingo-card-decoration{pointer-events:none;position:absolute;right:6%;top:12%;font:italic clamp(16px,2vw,26px) var(--serif);opacity:.6}
+.bingo-preview .bingo-cell.is-done{color:var(--card-ink)}
+.bingo-preview .bingo-cell.is-done:after{top:4px;right:5px;font:800 clamp(8px,1vw,12px)/1 var(--sans)}
+/* The Tennis Club: a restrained court-club certificate. */
+.bingo-preview.theme-club{border:5px double var(--card-ink);outline:1px solid var(--card-ink);outline-offset:-12px;background-color:var(--card-bg);background-image:repeating-linear-gradient(100deg,transparent 0 4px,#3c593005 5px 6px)}
+.theme-club .bingo-card-overline{border-bottom:2px solid;padding-bottom:10px}.theme-club .bingo-card-title{font-style:normal;letter-spacing:-.055em}.theme-club .bingo-grid{gap:3px;border:3px double}.theme-club .bingo-cell{font-family:var(--serif)}
+.theme-club .bingo-cell.is-done{background:#d4dfc4}.theme-club .bingo-cell.is-done:after{content:'✓';border:1px solid currentColor;border-radius:50%;padding:3px;color:#315a3c}
+.theme-club .bingo-card-foot{border-top:2px solid;padding-top:10px}.theme-mini.theme-club{border:3px double var(--card-ink)}
+/* Clay Season: a vintage poster framed by court lines. */
+.bingo-preview.theme-clay{background-image:repeating-linear-gradient(30deg,#a7513510 0 1px,transparent 1px 5px);border:7px solid #a64d38;outline:1px solid #f6e9d6;outline-offset:-12px}
+.theme-clay .bingo-card-overline{border-bottom:1px solid;padding-bottom:10px}.theme-clay .bingo-card-title{text-transform:uppercase;font-style:normal;font-weight:900;letter-spacing:-.06em}.theme-clay .bingo-grid{background:var(--card-accent);border:2px solid var(--card-accent)}.theme-clay .bingo-cell{background:#f5e3cb;font-family:var(--serif)}
+.theme-clay .bingo-cell.is-done{background:#e8c3a5}.theme-clay .bingo-cell.is-done:after{content:'✓';color:#a3412f;border-bottom:2px solid;transform:rotate(-12deg)}.theme-clay .bingo-card-foot{border-top:1px solid;padding-top:10px}.theme-mini.theme-clay{border:4px solid #a64d38}.theme-mini.theme-clay .mini-title{font-weight:900;text-transform:uppercase}
+/* Grass Court Diaries: classic lilac club paper. */
+.bingo-preview.theme-grass{border:3px solid #9c89af;outline:1px solid #9c89af;outline-offset:-9px}.theme-grass .bingo-card-overline{color:#745b87}.theme-grass .bingo-card-title{color:#3e5e44}.theme-grass .bingo-grid{gap:4px;background:transparent;border:0}.theme-grass .bingo-cell{border:1px solid #a697b8;background:#edf2e6;font-family:var(--serif)}
+.theme-grass .bingo-cell.is-done{background:#ded3e7}.theme-grass .bingo-cell.is-done:after{content:'✿';color:#815f90;font-size:15px}.theme-grass .bingo-card-foot{border-top:1px solid #a697b8;padding-top:10px}.theme-mini.theme-grass{border:2px solid #a697b8}.theme-mini.theme-grass .mini-grid{gap:2px;background:transparent}.theme-mini.theme-grass .mini-grid i{border:1px solid #a697b8}
+/* Contrasting club stationery and garden diary treatments. All text and
+   selected states retain their accessible controls and existing layout. */
+.bingo-preview.theme-club{background-color:#f4eedc;border-color:#243a4d;outline-color:#7c3442}
+.theme-club .bingo-card-overline{color:#243a4d;border-bottom-color:#7c3442;border-bottom-width:3px}
+.theme-club .bingo-card-edition{font-family:var(--sans);font-weight:900;letter-spacing:.16em;color:#7c3442}
+.theme-club .bingo-grid{background:#243a4d;border-color:#243a4d;gap:2px}
+.theme-club .bingo-cell{background:#f4eedc;color:#183b2d;font-weight:700}
+.theme-club .bingo-cell.is-done{background:#ceddc9}.theme-club .bingo-cell.is-done:after{color:#7c3442}
+.bingo-preview.theme-grass{background-color:#f8f5ed;border:1px solid #c0afc7;outline:0;box-shadow:inset 0 0 0 9px #eee8ee}
+.theme-grass .bingo-card-overline{border-bottom:1px dashed #b8a5bb;padding-bottom:9px;color:#826a8a}
+.theme-grass .bingo-card-edition{font-family:'Bradley Hand','Segoe Print',cursive;letter-spacing:.03em;text-transform:none;color:#967589}
+.theme-grass .bingo-card-title{font-style:italic;letter-spacing:-.03em;color:#516d58}
+.theme-grass .bingo-grid{gap:5px;background:transparent;border:0}
+.theme-grass .bingo-cell{background:#f2f4eb;border:1px solid #b8c8b7;box-shadow:1px 2px 0 #b99bb340;font-weight:500}
+.theme-grass .bingo-cell:nth-child(even){background:#f8edf0}.theme-grass .bingo-cell.is-done{background:#ded3e7}
+/* Hard Court Energy: high voltage numbers and diagonal motion. */
+.bingo-preview.theme-hard{border:0;background-image:repeating-linear-gradient(135deg,transparent 0 30px,#ffffff0e 30px 34px)}.theme-hard .bingo-card-overline{border-top:4px solid;padding-top:8px}.theme-hard .bingo-card-title{font:900 clamp(30px,4vw,58px)/.9 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:-.01em}.theme-hard .bingo-grid{gap:3px;border:0}.theme-hard .bingo-cell{background:#093c9d;color:#fff;font-family:'Arial Narrow',var(--sans);font-weight:900;text-transform:uppercase}.theme-hard .bingo-cell.is-done{background:#c9ff5e;color:#123381}.theme-hard .bingo-cell.is-done:after{content:'✓';color:#123381}.theme-hard .bingo-card-foot{border-top:3px solid;padding-top:8px}.theme-mini.theme-hard{background-image:repeating-linear-gradient(135deg,transparent 0 9px,#ffffff28 9px 11px)}.theme-mini.theme-hard .mini-title{font:900 20px/.9 Impact,sans-serif}
+/* My Tennis Diary: ruled notebook and tape-like accents. */
+.bingo-preview.theme-diary{border:1px solid #b79e81;background-image:repeating-linear-gradient(0deg,transparent 0 22px,#ad8a6814 22px 23px)}.theme-diary .bingo-card-overline{border-bottom:1px dashed #9d7c68;padding-bottom:9px}.theme-diary .bingo-card-title{font-family:'Bradley Hand','Comic Sans MS',cursive;font-style:normal;transform:rotate(-1deg)}.theme-diary .bingo-grid{gap:5px;border:0;background:transparent}.theme-diary .bingo-cell{background:#fff8e9;border:1px solid #b8a288;box-shadow:2px 2px #8b655c22;font-family:'Bradley Hand','Comic Sans MS',cursive}.theme-diary .bingo-cell.is-done{background:#f8d7c9}.theme-diary .bingo-cell.is-done:after{content:'✓';font-family:cursive;color:#a94e45;transform:rotate(-14deg)}.theme-mini.theme-diary{background-image:repeating-linear-gradient(0deg,transparent 0 9px,#ad8a6828 9px 10px)}.theme-mini.theme-diary .mini-grid{gap:2px;background:transparent}.theme-mini.theme-diary .mini-grid i{background:#fff9ed;border:1px solid #b8a288}
+/* Season Ticket: serial rules and clipped ticket geometry. */
+.bingo-preview.theme-ticket{border:2px solid #392c26;border-top:8px solid #ae4836;outline:1px dashed #a27d64;outline-offset:-8px}.theme-ticket .bingo-card-overline{border-bottom:2px dashed;padding-bottom:10px}.theme-ticket .bingo-card-title{font:900 clamp(32px,4.2vw,62px)/.9 'Arial Narrow',Impact,sans-serif;text-transform:uppercase;letter-spacing:-.04em}.theme-ticket .bingo-grid{border:2px solid;gap:1px}.theme-ticket .bingo-cell{border:1px dashed #9d7c69}.theme-ticket .bingo-cell.is-done{background:#e3c9ae}.theme-ticket .bingo-cell.is-done:after{content:'✓';border:1px solid #a34130;color:#a34130;padding:2px;transform:rotate(-12deg)}.theme-ticket .bingo-card-foot{border-top:2px dashed;padding-top:10px}.theme-mini.theme-ticket{border-top:5px solid #ae4836}.theme-mini.theme-ticket .mini-head{border-bottom:1px dashed;padding-bottom:4px}.theme-mini.theme-ticket .mini-title{font:900 17px/.9 Impact,sans-serif}
+/* Tennis, With Love: retro correspondence. */
+.bingo-preview.theme-love{border:4px double #a33a4e}.theme-love .bingo-card-overline{border-bottom:1px solid #bd6b75;padding-bottom:9px}.theme-love .bingo-card-title{font-style:italic;color:#b7324d}.theme-love .bingo-grid{gap:4px;background:transparent;border:0}.theme-love .bingo-cell{border:1px solid #cf8490;background:#fff3ee;border-radius:9px;font-family:var(--serif)}.theme-love .bingo-cell.is-done{background:#f5c7ca}.theme-love .bingo-cell.is-done:after{content:'♥';color:#c23550;font-size:15px}.theme-love .bingo-card-foot{border-top:1px solid #bd6b75;padding-top:10px}.theme-mini.theme-love{border:3px double #b64e61}.theme-mini.theme-love .mini-grid{gap:2px;background:transparent}.theme-mini.theme-love .mini-grid i{border:1px solid #cf8490;border-radius:3px}
+/* Editorial Edition: high-contrast magazine typography. */
+.bingo-preview.theme-editorial{border:1px solid #111}.theme-editorial .bingo-card-overline{border-top:4px solid;border-bottom:1px solid;padding:7px 0}.theme-editorial .bingo-card-title{font-style:normal;font-weight:normal;letter-spacing:-.07em}.theme-editorial .bingo-grid{gap:1px;border-width:1px}.theme-editorial .bingo-cell{font:normal clamp(10px,1.3vw,17px)/1.1 var(--serif)}.theme-editorial .bingo-cell.is-done{background:#151515;color:#fff}.theme-editorial .bingo-cell.is-done:after{content:'✓';color:white}.theme-editorial .bingo-card-foot{border-top:1px solid;padding-top:10px}.theme-mini.theme-editorial .mini-head{border-top:2px solid;border-bottom:1px solid;padding:3px 0}.theme-mini.theme-editorial .mini-title{font-style:normal}
+/* Scoreboard: segmented panels and luminous score indicators. */
+.bingo-preview.theme-scoreboard{border:6px solid #39473c;background-image:repeating-linear-gradient(0deg,transparent 0 3px,#ffffff07 3px 4px)}.theme-scoreboard .bingo-card-overline{color:#cafa5d;border-bottom:2px solid #60745e;padding-bottom:10px;font-family:monospace}.theme-scoreboard .bingo-card-title{font:900 clamp(29px,4vw,55px)/.95 'Courier New',monospace;text-transform:uppercase;letter-spacing:-.07em;color:#cafa5d}.theme-scoreboard .bingo-grid{gap:3px;background:#566652;border-color:#566652}.theme-scoreboard .bingo-cell{background:#172820;color:#e9f2d2;font-family:'Courier New',monospace;font-weight:700}.theme-scoreboard .bingo-cell.is-done{background:#cafa5d;color:#122315}.theme-scoreboard .bingo-cell.is-done:after{content:'●';color:#1c5628}.theme-scoreboard .bingo-card-foot{border-top:2px solid #60745e;padding-top:10px}.theme-mini.theme-scoreboard{border:3px solid #39473c}.theme-mini.theme-scoreboard .mini-title,.theme-mini.theme-scoreboard .mini-head{font-family:monospace;color:#cafa5d}
+@media(max-width:480px){.theme-gallery{gap:7px}.theme-option-name{font-size:9px}.theme-mini .mini-head,.theme-mini .mini-foot{font-size:6px}.theme-mini .mini-title{font-size:15px}.bingo-card-phrase{font-size:11px}.theme-editorial .bingo-grid[data-size='5'] .bingo-cell{font-size:clamp(8px,2.2vw,11px)}}
+
+.bingo-editor input[type='checkbox']{display:inline-block;width:auto;min-width:16px;height:16px;padding:0;margin:0 .4em 0 0;vertical-align:middle;accent-color:var(--lime)}
+/* Small original vector ornaments follow the card text in normal flow. */
+.theme-club .bingo-card-decoration,.theme-grass .bingo-card-decoration,.theme-love .bingo-card-decoration{font-size:0;width:38px;height:30px;margin-left:auto;opacity:1;background-repeat:no-repeat;background-position:center;background-size:contain}
+.theme-club .bingo-card-decoration{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 40' fill='none' stroke='%23183b2d' stroke-width='1.8'%3E%3Cpath d='M17 4h16v13c0 7-5 11-8 13-3-2-8-6-8-13z'/%3E%3Cpath d='M20 10l10 15M30 10L20 25'/%3E%3Cellipse cx='17' cy='9' rx='3' ry='6' transform='rotate(-35 17 9)'/%3E%3Cellipse cx='33' cy='9' rx='3' ry='6' transform='rotate(35 33 9)'/%3E%3Cpath d='M3 36h44'/%3E%3C/svg%3E")}
+.theme-grass .bingo-card-decoration{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23b6505b' d='M9 14c1-9 7-7 11-3 4-4 10-6 11 3 1 9-7 18-11 21C16 32 8 23 9 14z'/%3E%3Cpath fill='%232b5d41' d='M20 12c-3 2-7 1-10 0l5-4 5 2 5-2 5 4c-3 1-7 2-10 0z'/%3E%3Cg fill='%23fff2d6'%3E%3Ccircle cx='15' cy='18' r='1'/%3E%3Ccircle cx='24' cy='18' r='1'/%3E%3Ccircle cx='20' cy='24' r='1'/%3E%3C/g%3E%3C/svg%3E")}
+.theme-love .bingo-card-decoration{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 35' fill='none' stroke='%23b7324d' stroke-width='2'%3E%3Cpath d='M23 16C8 1 3 6 5 15c1 6 11 7 18 3M27 16C42 1 47 6 45 15c-1 6-11 7-18 3M23 19l-8 12M27 19l8 12'/%3E%3Ccircle cx='25' cy='17' r='3' fill='%23b7324d'/%3E%3C/svg%3E")}
+.bingo-preview.theme-ticket[data-decor='on']{background-image:radial-gradient(circle at left,#20142b 0 3px,transparent 3.5px),radial-gradient(circle at right,#20142b 0 3px,transparent 3.5px);background-size:8px 18px;background-repeat:repeat-y}
+.bingo-card-edition{margin:14px 0 0;font:850 clamp(9px,1.1vw,12px)/1.15 var(--sans);letter-spacing:.13em;overflow-wrap:anywhere}
+.bingo-card-edition+.bingo-card-title{margin-top:7px}
+.theme-club .bingo-card-edition,.theme-grass .bingo-card-edition,.theme-love .bingo-card-edition{font-family:var(--serif);letter-spacing:.08em}
+.theme-clay .bingo-card-edition,.theme-hard .bingo-card-edition,.theme-ticket .bingo-card-edition{font-family:'Arial Narrow',Impact,sans-serif;font-weight:900;letter-spacing:.1em}
+.theme-diary .bingo-card-edition{font-family:'Bradley Hand','Comic Sans MS',cursive;letter-spacing:.04em}
+.theme-editorial .bingo-card-edition{font-family:var(--serif);font-weight:400;letter-spacing:.18em}
+.theme-scoreboard .bingo-card-edition{font-family:'Courier New',monospace;color:#cafa5d;letter-spacing:.06em}
+
+/* Give the two stories genuinely different surfaces. The club card is a
+   dark sports-club programme; the grass card stays light garden stationery.
+   These rules affect only the card and its fallback gallery thumbnail. */
+.bingo-preview.theme-club{--card-bg:#12392d;--card-ink:#f8f0d7;--card-accent:#e9c493;background:#12392d;background-image:linear-gradient(90deg,#102a2b 0 8px,transparent 8px calc(100% - 8px),#102a2b calc(100% - 8px));border:4px solid #d5bc82;outline:1px solid #f8f0d7;outline-offset:-10px;color:#f8f0d7}
+.theme-club .bingo-card-overline{color:#f8f0d7;border-top:3px solid #d5bc82;border-bottom:1px solid #d5bc82;padding:9px 0;letter-spacing:.18em}
+.theme-club .bingo-card-edition{font:900 clamp(9px,1.1vw,12px)/1.15 var(--sans);letter-spacing:.2em;color:#e8c99a}
+.theme-club .bingo-card-title{font-family:var(--sans);font-weight:900;line-height:.98;letter-spacing:-.045em;text-transform:uppercase;font-style:normal;color:#fff6dc}
+.theme-club .bingo-card-byline,.theme-club .bingo-card-phrase{color:#f5e8cc}
+.theme-club .bingo-card-decoration{filter:brightness(0) invert(.91)}
+.theme-club .bingo-grid{gap:3px;background:#d5bc82;border:3px solid #d5bc82}
+.theme-club .bingo-cell{background:#e8eddd;color:#12392d;font-family:var(--sans);font-weight:850;text-transform:uppercase;letter-spacing:.01em}
+.theme-club .bingo-cell:nth-child(3n+2){background:#d8e2cf}
+.bingo-preview.theme-club .bingo-cell.is-done{background:#8c394a;color:#fffaf0}
+.bingo-preview.theme-club .bingo-cell.is-done:after{content:'✓';color:#fffaf0;border-color:#fffaf0}
+.bingo-preview.theme-club .bingo-cell[aria-pressed='true']:focus-visible{box-shadow:inset 0 0 0 4px #b58332;z-index:1}
+.theme-club .bingo-card-foot{border-top:2px solid #d5bc82;color:#f8f0d7}
+.theme-club .bingo-card-signature a{color:#f8f0d7}
+.theme-mini.theme-club{--card-bg:#12392d;--card-ink:#f8f0d7;--card-accent:#d5bc82;border:3px double #d5bc82}
+.theme-mini.theme-club .mini-title{font:900 16px/.95 var(--sans);text-transform:uppercase}
+.theme-mini.theme-club .mini-grid i{background:#e8eddd}
+.theme-mini.theme-club .mini-grid i:nth-child(5){background:#8c394a}
+
+.bingo-preview.theme-grass{--card-bg:#fbf7eb;--card-ink:#345341;--card-accent:#9a7294;background:#fbf7eb;background-image:repeating-linear-gradient(0deg,transparent 0 27px,#9da99e12 27px 28px);border:1px solid #a7b99f;outline:0;box-shadow:inset 0 0 0 9px #eee7ee,0 18px 40px #0003}
+.theme-grass .bingo-card-overline{border-top:0;border-bottom:1px dashed #b49db3;color:#765f80;letter-spacing:.12em}
+.theme-grass .bingo-card-edition{font:italic 600 clamp(10px,1.2vw,14px)/1.2 'Bradley Hand','Segoe Print',cursive;letter-spacing:.03em;text-transform:none;color:#897392}
+.theme-grass .bingo-card-title{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-.03em;text-transform:none;color:#476c55}
+.theme-grass .bingo-grid{gap:6px;background:transparent;border:0}
+.theme-grass .bingo-cell{background:#f1f4e9;color:#345341;border:1px solid #a7b99f;box-shadow:2px 3px 0 #a78ca629;font-family:var(--serif);font-weight:500;text-transform:none}
+.theme-grass .bingo-cell:nth-child(even){background:#f8e8ec}
+.bingo-preview.theme-grass .bingo-cell.is-done{background:#e4d5e6;color:#345341}
+.bingo-preview.theme-grass .bingo-cell[aria-pressed='true']:focus-visible{outline:2px dashed #805f83;outline-offset:-5px;z-index:1}
+.theme-grass .bingo-card-foot{border-top:1px dashed #b49db3}
+.theme-mini.theme-grass{--card-bg:#fbf7eb;--card-ink:#345341;--card-accent:#e4d5e6;background:#fbf7eb;border:2px solid #b5a5bd}
+.theme-mini.theme-grass .mini-grid i{background:#f1f4e9;border:1px solid #a7b99f}.theme-mini.theme-grass .mini-grid i:nth-child(even){background:#f8e8ec}
+
+/* Grass Court Diaries: an original, Wimbledon-inspired tennis programme.
+   Purple carries the composition; ivory court-paper, grass green and gold
+   keep the square text readable without copying tournament marks. */
+.bingo-preview.theme-grass{--card-bg:#26163f;--card-ink:#f7f2e8;--card-accent:#91c78a;background:#26163f;background-image:linear-gradient(90deg,transparent 0 5%,#ffffff05 5% 5.2%,transparent 5.2% 94.8%,#ffffff05 94.8% 95%,transparent 95%);color:#f7f2e8;border:2px solid #c7b585;outline:1px solid #91c78a;outline-offset:-9px;box-shadow:inset 0 0 0 7px #26163f, inset 0 0 0 8px #ffffff24,0 20px 55px #0006}
+.theme-grass .bingo-card-overline{color:#f8f1e5;border-top:3px solid #91c78a;border-bottom:1px solid #c7b585;padding:9px 0;letter-spacing:.14em}
+.theme-grass .bingo-card-edition{font:700 clamp(9px,1vw,12px)/1.2 var(--serif);font-style:italic;letter-spacing:.13em;text-transform:uppercase;color:#c7b585}
+.theme-grass .bingo-card-title{font-family:var(--serif);font-style:italic;font-weight:400;line-height:.98;letter-spacing:-.04em;text-transform:none;color:#fff9ed}
+.theme-grass .bingo-card-byline,.theme-grass .bingo-card-phrase{color:#d9e9d1}
+.theme-grass .bingo-card-decoration{filter:brightness(0) saturate(100%) invert(82%) sepia(22%) saturate(389%) hue-rotate(68deg) brightness(92%)}
+.theme-grass .bingo-grid{gap:5px;background:#91c78a;border:2px solid #91c78a;padding:2px}
+.theme-grass .bingo-cell{background:#f5f0e5;color:#293b31;border:1px solid #c8b98e;box-shadow:0 2px 0 #171027;font-family:var(--serif);font-weight:600;text-transform:none}
+.theme-grass .bingo-cell:nth-child(even){background:#fffaf0}
+.bingo-preview.theme-grass .bingo-cell.is-done{background:#a6d49b;color:#201632}
+.bingo-preview.theme-grass .bingo-cell.is-done:after{content:'✦';color:#302344;border-color:#302344}
+.bingo-preview.theme-grass .bingo-cell[aria-pressed='true']:focus-visible{outline:2px solid #8fc184;outline-offset:-5px;z-index:1}
+.theme-grass .bingo-card-foot{border-top:1px solid #c7b585;padding-top:8px;color:#f8f1e5}
+
+.theme-grass .bingo-card-signature a{color:#f8f1e5}
+.theme-mini.theme-grass{--card-bg:#26163f;--card-ink:#f7f2e8;--card-accent:#91c78a;background:#26163f;border:3px double #c7b585;outline:1px solid #91c78a;outline-offset:-6px}
+.theme-mini.theme-grass .mini-head,.theme-mini.theme-grass .mini-foot{color:#f7f2e8}
+.theme-mini.theme-grass .mini-title{font-family:var(--serif);color:#f7f2e8}
+.theme-mini.theme-grass .mini-grid{background:#91c78a;border-color:#91c78a}
+.theme-mini.theme-grass .mini-grid i{background:#f5f0e5}.theme-mini.theme-grass .mini-grid i:nth-child(even){background:#fffaf0}.theme-mini.theme-grass .mini-grid i:nth-child(5){background:#a6d49b}
+
+/* Responsive editor. The scale belongs outside the artwork captured for PNG. */
+.bingo-preview-wrap{min-width:0}
+.bingo-export-controls{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.bingo-export-controls select{min-width:0;flex:1 1 242px;font-size:14px}
+.bingo-export-controls button{flex:1 0 auto;white-space:nowrap}
+.bingo-format-frame{width:100%;margin-inline:auto;position:relative;overflow:hidden}
+.bingo-format-scale{position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(var(--preview-scale))}
+@media(min-width:851px){
+  .bingo-format-frame{max-width:calc(max(430px,100svh - 210px) * var(--aspect))}
+}
+@media(max-width:850px){
+  .bingo-layout{grid-template-columns:minmax(0,1fr)}
+  .bingo-format-frame{max-width:calc(max(560px,100svh - 150px) * var(--aspect))}
+}
+@media(max-width:500px){
+  .bingo-export-controls{gap:8px}
+  .bingo-export-controls select{font-size:16px}
+}
+
+/* Fixed design coordinates inside the frame, shared verbatim with the PNG.
+   The grid consumes the space left by the actual heading and signature. */
+.bingo-export-stage{
+  --margin:32px;--inset:38px;--space:24px;--leading:12px;
+  --headline:76px;--title-limit:164px;--detail:24px;--caption:22px;--signature:26px;
+  --ornament:80px;--three:37px;--four:29px;--five:24px;--check:20px;
+  background:#20142b;color:var(--ink);font:16px var(--sans);
+  padding:var(--margin);overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%
+}
+.bingo-export-stage[data-theme=grass]{background:#160c29}
+.bingo-export-stage[data-theme=hard]{background:#071632}
+.bingo-export-stage[data-theme=scoreboard]{background:#07100d}
+.bingo-export-stage[data-format=story]{
+  --margin:44px;--inset:48px;--space:42px;--leading:20px;
+  --headline:100px;--title-limit:230px;--detail:30px;--caption:25px;--signature:30px;
+  --ornament:100px;--three:43px;--four:34px;--five:27px;--check:24px
+}
+.bingo-export-stage[data-format=square]{
+  --margin:24px;--inset:30px;--space:16px;--leading:7px;
+  --headline:60px;--title-limit:82px;--detail:21px;--caption:20px;--signature:24px;
+  --ornament:66px;--three:33px;--four:26px;--five:22px;--check:17px
+}
+.bingo-export-stage[data-format=wide]{
+  --margin:28px;--inset:36px;--space:36px;--leading:20px;
+  --headline:82px;--title-limit:255px;--detail:24px;--caption:21px;--signature:26px;
+  --ornament:78px;--three:36px;--four:29px;--five:24px;--check:18px
+}
+.bingo-export-stage .bingo-preview{
+  height:100%;padding:var(--inset);display:grid;gap:var(--space);
+  grid-template:"mast" auto "heading" auto "cells" minmax(0,1fr) "foot" auto / minmax(0,1fr)
+}
+.bingo-export-stage .bingo-card-overline{grid-area:mast;align-items:center;font-size:var(--caption)}
+.bingo-export-stage .bingo-card-heading{grid-area:heading;position:relative;display:grid;gap:var(--leading);grid-template-columns:minmax(0,1fr)}
+.bingo-export-stage [data-decor=on] .bingo-card-heading{padding-right:calc(var(--ornament) + 16px)}
+.bingo-export-stage .bingo-card-decoration{
+  position:absolute;right:0;top:50%;transform:translateY(-50%);margin:0;
+  width:var(--ornament);height:var(--ornament);font-size:calc(var(--ornament)*.48);
+  display:grid;place-items:center;line-height:1;white-space:nowrap
+}
+.bingo-export-stage :is(.theme-grass,.theme-club,.theme-love) .bingo-card-decoration{font-size:0}
+.bingo-export-stage .bingo-card-edition{font-size:var(--caption);margin:0}
+.bingo-export-stage .bingo-card-title{margin:0;font-size:var(--headline);line-height:1.23;max-height:var(--title-limit)}
+.bingo-export-stage .bingo-card-byline{margin:0;font-size:var(--detail);line-height:1.2;max-height:calc(var(--detail)*1.25);overflow-wrap:anywhere}
+.bingo-export-stage .bingo-card-phrase{margin:0;font-size:var(--detail);line-height:1.2;max-height:calc(var(--detail)*2.5)}
+.bingo-export-stage .bingo-grid{grid-area:cells;min-height:0;grid-template-rows:repeat(var(--grid),minmax(0,1fr));--prediction:var(--three)}
+.bingo-export-stage .bingo-grid[data-size="4"]{--prediction:var(--four)}
+.bingo-export-stage .bingo-grid[data-size="5"]{--prediction:var(--five)}
+.bingo-export-stage .bingo-grid .bingo-cell{
+  appearance:none;aspect-ratio:auto;min-height:0;min-width:0;white-space:normal;
+  padding:10px;font-size:var(--prediction);line-height:1.14
+}
+.bingo-export-stage .bingo-cell span{display:block;max-height:100%;width:100%;min-width:0;overflow-wrap:anywhere}
+.bingo-export-stage .bingo-cell.is-done{padding-top:calc(var(--check) + 15px)}
+.bingo-export-stage .bingo-cell.is-done:after{top:4px;right:6px;font-size:var(--check);line-height:1}
+.bingo-export-stage .bingo-card-foot{grid-area:foot;margin:0;gap:12px;font-size:var(--signature);padding-top:calc(var(--space)*.6)}
+.bingo-export-stage .bingo-card-download{gap:8px}
+
+/* In landscape keep the grid tall, with the title and signature beside it. */
+.bingo-export-stage[data-format=wide] .bingo-preview{
+  grid-template:"mast cells" auto "heading cells" minmax(0,1fr) "foot cells" auto / 32% minmax(0,1fr)
+}
+.bingo-export-stage[data-format=wide] :is(.bingo-card-overline,.bingo-card-foot){flex-direction:column;align-items:flex-start;gap:12px}
+.bingo-export-stage[data-format=wide] .bingo-card-heading{align-self:center;padding:0}
+.bingo-export-stage[data-format=wide] .bingo-card-overline{position:relative;padding-right:var(--ornament);min-height:calc(var(--ornament) + 8px)}
+.bingo-export-stage[data-format=wide] .bingo-card-phrase{max-height:96px}
+.bingo-export-stage[data-format=wide] .bingo-card-byline{max-height:58px}
+
+
+/* Keep normal words intact while fitting. Very long tokens can still wrap. */
+.bingo-export-stage .bingo-preview :is(.bingo-card-title,.bingo-cell span){overflow-wrap:normal;text-wrap:balance}

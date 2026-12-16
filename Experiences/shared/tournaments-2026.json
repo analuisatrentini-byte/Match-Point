@@ -1,0 +1,1092 @@
+[
+  {
+    "id": "australian-open",
+    "name": "Australian Open",
+    "categories": [
+      "Grand Slam"
+    ],
+    "aliases": [
+      "Melbourne",
+      "AO"
+    ]
+  },
+  {
+    "id": "roland-garros",
+    "name": "Roland-Garros",
+    "categories": [
+      "Grand Slam"
+    ],
+    "aliases": [
+      "French Open",
+      "Paris",
+      "Roland Garros"
+    ]
+  },
+  {
+    "id": "wimbledon",
+    "name": "Wimbledon",
+    "categories": [
+      "Grand Slam"
+    ],
+    "aliases": [
+      "The Championships",
+      "London"
+    ]
+  },
+  {
+    "id": "us-open",
+    "name": "US Open",
+    "categories": [
+      "Grand Slam"
+    ],
+    "aliases": [
+      "New York"
+    ]
+  },
+  {
+    "id": "indian-wells",
+    "name": "Indian Wells",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "BNP Paribas Open",
+      "California"
+    ]
+  },
+  {
+    "id": "miami",
+    "name": "Miami Open",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Miami"
+    ]
+  },
+  {
+    "id": "monte-carlo",
+    "name": "Monte-Carlo Masters",
+    "categories": [
+      "ATP Masters 1000"
+    ],
+    "aliases": [
+      "Monte Carlo",
+      "Monaco",
+      "Rolex Monte-Carlo Masters"
+    ]
+  },
+  {
+    "id": "madrid",
+    "name": "Madrid Open",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Mutua Madrid Open",
+      "Madrid"
+    ]
+  },
+  {
+    "id": "rome",
+    "name": "Italian Open",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Rome",
+      "Roma",
+      "Internazionali BNL d’Italia",
+      "Internazionali BNL Italia"
+    ]
+  },
+  {
+    "id": "canada",
+    "name": "National Bank Open",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Canadian Open",
+      "Canada Masters",
+      "Toronto",
+      "Montreal",
+      "Montréal",
+      "Rogers Cup"
+    ]
+  },
+  {
+    "id": "cincinnati",
+    "name": "Cincinnati Open",
+    "categories": [
+      "ATP Masters 1000",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Cincinnati"
+    ]
+  },
+  {
+    "id": "shanghai",
+    "name": "Shanghai Masters",
+    "categories": [
+      "ATP Masters 1000"
+    ],
+    "aliases": [
+      "Shanghai",
+      "Rolex Shanghai Masters"
+    ]
+  },
+  {
+    "id": "paris-masters",
+    "name": "Paris Masters",
+    "categories": [
+      "ATP Masters 1000"
+    ],
+    "aliases": [
+      "Rolex Paris Masters",
+      "Paris Bercy"
+    ]
+  },
+  {
+    "id": "dallas",
+    "name": "Dallas Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Dallas"
+    ]
+  },
+  {
+    "id": "rotterdam",
+    "name": "ABN AMRO Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Rotterdam"
+    ]
+  },
+  {
+    "id": "doha",
+    "name": "Qatar Open",
+    "categories": [
+      "ATP 500",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Doha",
+      "Qatar ExxonMobil Open",
+      "Qatar TotalEnergies Open"
+    ]
+  },
+  {
+    "id": "rio",
+    "name": "Rio Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Rio de Janeiro",
+      "Rio Open presented by Claro"
+    ]
+  },
+  {
+    "id": "acapulco",
+    "name": "Mexican Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Acapulco",
+      "Abierto Mexicano Telcel"
+    ]
+  },
+  {
+    "id": "dubai",
+    "name": "Dubai Tennis Championships",
+    "categories": [
+      "ATP 500",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Dubai",
+      "Dubai Duty Free Tennis Championships"
+    ]
+  },
+  {
+    "id": "barcelona",
+    "name": "Barcelona Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Barcelona",
+      "Barcelona Open Banc Sabadell"
+    ]
+  },
+  {
+    "id": "munich",
+    "name": "BMW Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Munich",
+      "München",
+      "BMW Open by Bitpanda"
+    ]
+  },
+  {
+    "id": "hamburg",
+    "name": "Hamburg Open",
+    "categories": [
+      "ATP 500",
+      "WTA 250"
+    ],
+    "aliases": [
+      "Hamburg",
+      "Bitpanda Hamburg Open",
+      "Hamburg Ladies Open",
+      "MSC Hamburg Ladies Open"
+    ]
+  },
+  {
+    "id": "halle",
+    "name": "Halle Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Halle",
+      "Terra Wortmann Open"
+    ]
+  },
+  {
+    "id": "queens",
+    "name": "Queen’s Club Championships",
+    "categories": [
+      "ATP 500",
+      "WTA 500"
+    ],
+    "aliases": [
+      "Queens",
+      "Queen’s Club",
+      "London",
+      "HSBC Championships",
+      "The HSBC Championships"
+    ]
+  },
+  {
+    "id": "washington",
+    "name": "Washington Open",
+    "categories": [
+      "ATP 500",
+      "WTA 500"
+    ],
+    "aliases": [
+      "Washington DC",
+      "Mubadala Citi DC Open",
+      "Mubadala DC Open"
+    ]
+  },
+  {
+    "id": "japan-open",
+    "name": "Japan Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Tokyo",
+      "Kinoshita Group Japan Open Tennis Championships"
+    ]
+  },
+  {
+    "id": "china-open",
+    "name": "China Open",
+    "categories": [
+      "ATP 500",
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Beijing"
+    ]
+  },
+  {
+    "id": "basel",
+    "name": "Swiss Indoors Basel",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Basel",
+      "Swiss Indoors"
+    ]
+  },
+  {
+    "id": "vienna",
+    "name": "Vienna Open",
+    "categories": [
+      "ATP 500"
+    ],
+    "aliases": [
+      "Vienna",
+      "Wien",
+      "Erste Bank Open"
+    ]
+  },
+  {
+    "id": "brisbane",
+    "name": "Brisbane International",
+    "categories": [
+      "ATP 250",
+      "WTA 500"
+    ],
+    "aliases": [
+      "Brisbane",
+      "Brisbane International presented by ANZ"
+    ]
+  },
+  {
+    "id": "adelaide",
+    "name": "Adelaide International",
+    "categories": [
+      "ATP 250",
+      "WTA 500"
+    ],
+    "aliases": [
+      "Adelaide"
+    ]
+  },
+  {
+    "id": "abu-dhabi",
+    "name": "Abu Dhabi Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Abu Dhabi",
+      "Mubadala Abu Dhabi Open"
+    ]
+  },
+  {
+    "id": "merida",
+    "name": "Mérida Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Merida",
+      "Mérida Open Akron"
+    ]
+  },
+  {
+    "id": "charleston",
+    "name": "Charleston Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Charleston",
+      "Credit One Charleston Open"
+    ]
+  },
+  {
+    "id": "linz",
+    "name": "Upper Austria Ladies Linz",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Linz"
+    ]
+  },
+  {
+    "id": "stuttgart",
+    "name": "Porsche Tennis Grand Prix",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Stuttgart"
+    ]
+  },
+  {
+    "id": "strasbourg",
+    "name": "Internationaux de Strasbourg",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Strasbourg"
+    ]
+  },
+  {
+    "id": "berlin",
+    "name": "Berlin Tennis Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Berlin"
+    ]
+  },
+  {
+    "id": "bad-homburg",
+    "name": "Bad Homburg Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Bad Homburg"
+    ]
+  },
+  {
+    "id": "monterrey",
+    "name": "Monterrey Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Monterrey",
+      "Abierto GNP Seguros"
+    ]
+  },
+  {
+    "id": "guadalajara",
+    "name": "Guadalajara Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Guadalajara",
+      "Guadalajara Open Akron"
+    ]
+  },
+  {
+    "id": "singapore",
+    "name": "Singapore Tennis Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Singapore"
+    ]
+  },
+  {
+    "id": "ningbo",
+    "name": "Ningbo Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Ningbo"
+    ]
+  },
+  {
+    "id": "pan-pacific",
+    "name": "Pan Pacific Open",
+    "categories": [
+      "WTA 500"
+    ],
+    "aliases": [
+      "Tokyo",
+      "Toray Pan Pacific Open"
+    ]
+  },
+  {
+    "id": "wuhan",
+    "name": "Wuhan Open",
+    "categories": [
+      "WTA 1000"
+    ],
+    "aliases": [
+      "Wuhan",
+      "Dongfeng Voyah Wuhan Open"
+    ]
+  },
+  {
+    "id": "hong-kong",
+    "name": "Hong Kong Tennis Open",
+    "categories": [
+      "ATP 250",
+      "WTA 250"
+    ],
+    "aliases": [
+      "Hong Kong",
+      "Bank of China Hong Kong Tennis Open",
+      "Prudential Hong Kong Tennis Open"
+    ]
+  },
+  {
+    "id": "auckland",
+    "name": "ASB Classic",
+    "categories": [
+      "ATP 250",
+      "WTA 250"
+    ],
+    "aliases": [
+      "Auckland"
+    ]
+  },
+  {
+    "id": "hertogenbosch",
+    "name": "Libéma Open",
+    "categories": [
+      "ATP 250",
+      "WTA 250"
+    ],
+    "aliases": [
+      "Hertogenbosch",
+      "'s-Hertogenbosch",
+      "Rosmalen"
+    ]
+  },
+  {
+    "id": "eastbourne",
+    "name": "Eastbourne Open",
+    "categories": [
+      "ATP 250",
+      "WTA 250"
+    ],
+    "aliases": [
+      "Eastbourne",
+      "Lexus Eastbourne Open"
+    ]
+  },
+  {
+    "id": "montpellier",
+    "name": "Open Occitanie",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Montpellier"
+    ]
+  },
+  {
+    "id": "buenos-aires",
+    "name": "Argentina Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Buenos Aires",
+      "IEB+ Argentina Open"
+    ]
+  },
+  {
+    "id": "delray-beach",
+    "name": "Delray Beach Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Delray Beach"
+    ]
+  },
+  {
+    "id": "santiago",
+    "name": "Chile Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Santiago",
+      "ChileOpen",
+      "Bci Seguros ChileOpen"
+    ]
+  },
+  {
+    "id": "bucharest",
+    "name": "Țiriac Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Bucharest",
+      "București"
+    ]
+  },
+  {
+    "id": "houston",
+    "name": "U.S. Men's Clay Court Championship",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Houston",
+      "US Men’s Clay Court Championship"
+    ]
+  },
+  {
+    "id": "marrakech",
+    "name": "Grand Prix Hassan II",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Marrakech",
+      "Marrakesh"
+    ]
+  },
+  {
+    "id": "geneva",
+    "name": "Geneva Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Geneva",
+      "Genève",
+      "Gonet Geneva Open"
+    ]
+  },
+  {
+    "id": "stuttgart-atp",
+    "name": "BOSS Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Stuttgart",
+      "ATP Stuttgart",
+      "Stuttgart Open"
+    ]
+  },
+  {
+    "id": "mallorca",
+    "name": "Mallorca Championships",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Mallorca",
+      "Majorca"
+    ]
+  },
+  {
+    "id": "bastad",
+    "name": "Nordea Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Båstad",
+      "Swedish Open"
+    ]
+  },
+  {
+    "id": "gstaad",
+    "name": "Swiss Open Gstaad",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Gstaad",
+      "EFG Swiss Open Gstaad"
+    ]
+  },
+  {
+    "id": "umag",
+    "name": "Croatia Open Umag",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Umag",
+      "Plava Laguna Croatia Open Umag"
+    ]
+  },
+  {
+    "id": "kitzbuhel",
+    "name": "Generali Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Kitzbühel",
+      "Austrian Open Kitzbühel"
+    ]
+  },
+  {
+    "id": "estoril",
+    "name": "Estoril Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Estoril",
+      "Millennium Estoril Open"
+    ]
+  },
+  {
+    "id": "los-cabos",
+    "name": "Los Cabos Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Los Cabos",
+      "Mifel Tennis Open"
+    ]
+  },
+  {
+    "id": "winston-salem",
+    "name": "Winston-Salem Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Winston-Salem",
+      "Winston Salem"
+    ]
+  },
+  {
+    "id": "chengdu",
+    "name": "Chengdu Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Chengdu"
+    ]
+  },
+  {
+    "id": "hangzhou",
+    "name": "Hangzhou Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Hangzhou",
+      "Lynk & Co Hangzhou Open"
+    ]
+  },
+  {
+    "id": "almaty",
+    "name": "Almaty Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Almaty"
+    ]
+  },
+  {
+    "id": "brussels",
+    "name": "European Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Brussels",
+      "Bruxelles",
+      "BNP Paribas Fortis European Open"
+    ]
+  },
+  {
+    "id": "lyon",
+    "name": "Grand Prix Auvergne-Rhône-Alpes",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Lyon",
+      "Lyon Open"
+    ]
+  },
+  {
+    "id": "stockholm",
+    "name": "Stockholm Open",
+    "categories": [
+      "ATP 250"
+    ],
+    "aliases": [
+      "Stockholm",
+      "Bybit Stockholm Open",
+      "BNP Paribas Nordic Open"
+    ]
+  },
+  {
+    "id": "hobart",
+    "name": "Hobart International",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Hobart"
+    ]
+  },
+  {
+    "id": "cluj-napoca",
+    "name": "Transylvania Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Cluj-Napoca",
+      "Cluj Napoca"
+    ]
+  },
+  {
+    "id": "ostrava",
+    "name": "Ostrava Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Ostrava"
+    ]
+  },
+  {
+    "id": "austin",
+    "name": "ATX Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Austin"
+    ]
+  },
+  {
+    "id": "bogota",
+    "name": "Copa Colsanitas",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Bogotá",
+      "Copa Colsanitas Colsubsidio"
+    ]
+  },
+  {
+    "id": "rouen",
+    "name": "Open Capfinances Rouen Métropole",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Rouen",
+      "Rouen Open"
+    ]
+  },
+  {
+    "id": "rabat",
+    "name": "Grand Prix Son Altesse Royale La Princesse Lalla Meryem",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Rabat",
+      "Rabat Grand Prix",
+      "Morocco Open"
+    ]
+  },
+  {
+    "id": "nottingham",
+    "name": "Nottingham Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Nottingham",
+      "Lexus Nottingham Open"
+    ]
+  },
+  {
+    "id": "athens",
+    "name": "Athens Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Athens",
+      "Vanda Pharmaceuticals Athens Open"
+    ]
+  },
+  {
+    "id": "iasi",
+    "name": "Iași Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Iași",
+      "UniCredit Iași Open"
+    ]
+  },
+  {
+    "id": "prague",
+    "name": "Prague Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Prague",
+      "Praha",
+      "Livesport Prague Open"
+    ]
+  },
+  {
+    "id": "memphis",
+    "name": "Memphis Classic",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Memphis",
+      "The Memphis Classic"
+    ]
+  },
+  {
+    "id": "sao-paulo",
+    "name": "SP Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "São Paulo",
+      "São Paulo Open"
+    ]
+  },
+  {
+    "id": "seoul",
+    "name": "Korea Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Seoul",
+      "Seul"
+    ]
+  },
+  {
+    "id": "osaka",
+    "name": "Japan Women’s Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Osaka",
+      "Japan Women's Open",
+      "Kinoshita Group Japan Open",
+      "WTA Osaka"
+    ]
+  },
+  {
+    "id": "guangzhou",
+    "name": "Guangzhou Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Guangzhou"
+    ]
+  },
+  {
+    "id": "chennai",
+    "name": "Chennai Open",
+    "categories": [
+      "WTA 250"
+    ],
+    "aliases": [
+      "Chennai"
+    ]
+  },
+  {
+    "id": "atp-finals",
+    "name": "ATP Finals",
+    "categories": [
+      "Finals"
+    ],
+    "aliases": [
+      "Nitto ATP Finals",
+      "Turin",
+      "Torino"
+    ]
+  },
+  {
+    "id": "wta-finals",
+    "name": "WTA Finals",
+    "categories": [
+      "Finals"
+    ],
+    "aliases": [
+      "WTA Finals Indian Wells",
+      "FAGE WTA Finals Indian Wells",
+      "Indian Wells Finals"
+    ]
+  },
+  {
+    "id": "next-gen",
+    "name": "Next Gen ATP Finals",
+    "categories": [
+      "Finals"
+    ],
+    "aliases": [
+      "Next Gen Finals",
+      "Jeddah"
+    ]
+  },
+  {
+    "id": "davis-cup",
+    "name": "Davis Cup",
+    "categories": [
+      "Team"
+    ],
+    "aliases": [
+      "Copa Davis"
+    ]
+  },
+  {
+    "id": "bjk-cup",
+    "name": "Billie Jean King Cup",
+    "categories": [
+      "Team"
+    ],
+    "aliases": [
+      "BJK Cup",
+      "Fed Cup"
+    ]
+  },
+  {
+    "id": "united-cup",
+    "name": "United Cup",
+    "categories": [
+      "Team"
+    ],
+    "aliases": [
+      "Perth",
+      "Sydney"
+    ]
+  },
+  {
+    "id": "laver-cup",
+    "name": "Laver Cup",
+    "categories": [
+      "Team",
+      "Exhibition"
+    ],
+    "aliases": [
+      "London"
+    ]
+  },
+  {
+    "id": "six-kings-slam",
+    "name": "Six Kings Slam",
+    "categories": [
+      "Exhibition"
+    ],
+    "aliases": [
+      "Six Kings",
+      "Riyadh"
+    ]
+  }
+]

@@ -1,0 +1,333 @@
+{
+  "site": "https://tennis-experiences-production.up.railway.app/wrapped/",
+  "endpoint": "/api/catalog/matches",
+  "proxyCommit": "34e79f98f8d70b424c58a3ce75ea8db9972ed438",
+  "releases": [
+    {
+      "deployment": "41f510e3-6821-43a4-9880-4d1d8f12c015",
+      "completedBatchesUTC": [
+        "2026-12-16T20:42:02.704Z",
+        "2026-12-16T20:42:23.470Z"
+      ]
+    },
+    {
+      "deployment": "240f81f3-e98b-4c6a-a3f5-809bd067320d",
+      "completedBatchesUTC": [
+        "2026-12-16T20:46:33.596Z",
+        "2026-12-16T20:46:39.780Z"
+      ]
+    }
+  ],
+  "finalWebVersion": "20261216-catalog-recovery-2",
+  "cacheBeforeAndAfterFinalDeployment": {
+    "rows": 43,
+    "partialOrStale": 0,
+    "tournamentKeys": 36,
+    "eligible": 1314,
+    "latestRequestUTC": "2026-12-16T20:42:21.571Z",
+    "md5OfSortedKeysAndRequestTimestamps": "b92f9330dbef9113de96140f7e3f928b"
+  },
+  "reference": "catalog-evidence-2026-12-16.json",
+  "scope": "Amostra de 12 buscas por torneio com 36 identificadores do provedor, 6 buscas por jogador ou confronto e 1 controle vazio. Os três pedidos do WTA Finals foram simultâneos em cada rodada e retornaram os mesmos IDs na mesma ordem.",
+  "comparison": "Os resultados agregados abaixo foram iguais nas duas rodadas. O campo compare verifica os IDs da amostra de referência. O controle vazio foi validado pela contagem zero.",
+  "queries": [
+    {
+      "q": "WTA Finals",
+      "pages": [
+        30
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 30,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "WTA Finals",
+      "pages": [
+        30
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 30,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "WTA Finals",
+      "pages": [
+        30
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 30,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Roland Garros",
+      "pages": [
+        250,
+        250,
+        134
+      ],
+      "attempts": [
+        200,
+        200,
+        200
+      ],
+      "returned": 634,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Paris Masters",
+      "pages": [
+        103
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 103,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Carlos Alcaraz",
+      "pages": [
+        61
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 61,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Iga Świątek",
+      "pages": [
+        60
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 60,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Sinner vs Alcaraz",
+      "pages": [
+        2
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 2,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Alcaraz Paris Masters",
+      "pages": [
+        5
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 5,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Athens Open",
+      "pages": [
+        61
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 61,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "SemRegistroInexistenteXYZ",
+      "pages": [
+        0
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 0,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": "n/a"
+    },
+    {
+      "q": "ATP Finals",
+      "pages": [
+        30
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 30,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Queen’s Club Championships",
+      "pages": [
+        121
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 121,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Pan Pacific Open",
+      "pages": [
+        60
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 60,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Six Kings Slam",
+      "pages": [
+        0
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 0,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Memphis Classic",
+      "pages": [
+        59
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 59,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Lyon Open",
+      "pages": [
+        54
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 54,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Brussels",
+      "pages": [
+        54
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 54,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Stuttgart",
+      "pages": [
+        108
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 108,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Sinner Alcaraz",
+      "pages": [
+        2
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 2,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    },
+    {
+      "q": "Sinner Roland Garros",
+      "pages": [
+        2
+      ],
+      "attempts": [
+        200
+      ],
+      "returned": 2,
+      "duplicates": 0,
+      "partial": false,
+      "stale": false,
+      "compare": true
+    }
+  ]
+}
