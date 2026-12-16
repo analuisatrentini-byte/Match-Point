@@ -157,13 +157,133 @@ test("API Tennis proxy serves stale cache when upstream is unavailable", async (
   const second = makeResponse();
   await handleAPITennisProxy(request, second, {
     env,
-    fetchImpl: async () => new Response("quota", { status: 429 })
+    fetchImpl: async () => new Response("quota", { status: 429, headers: { "retry-after": "35" } })
   });
 
   assert.equal(second.statusCode, 200);
   assert.equal(second.headers["x-match-point-cache"], "STALE");
   assert.equal(second.headers["x-match-point-fallback"], "upstream-status");
+  assert.equal(second.headers["x-match-point-upstream-error"], "429");
+  assert.equal(second.headers["retry-after"], "35");
   assert.deepEqual(JSON.parse(second.body), { result: [{ player_name: "Cached" }] });
+});
+
+const catalogCases = [
+  ["get_fixtures", { error: "1", result: [{ cod: 1006, msg: "sensitive detail" }] }, "1006"],
+  ["get_tournaments", { success: 0, result: [] }, "provider-error"],
+  ["get_standings", { success: 1, partial: true, result: [{ player_key: 1 }] }, "partial"],
+  ["get_fixtures", { success: 1, meta: { truncated: 1 }, result: [] }, "partial"],
+  ["get_fixtures", { success: 1, next_page: 2, result: [{ event_key: 1 }] }, "partial"],
+  ["get_tournaments", { success: 1, pagination: { total: 12 }, result: [] }, "partial"],
+  ["get_standings", { success: "0", result: [{ code: "429" }] }, "429"],
+  ["get_tournaments", { success: 0, error: { code: "1006" } }, "1006"],
+  ["get_tournaments", { success: 1 }, "invalid-response"],
+  ["get_standings", { success: 1, result: [] }, "invalid-response"],
+  ["get_fixtures", { success: 1, partial: true }, "partial"],
+  ["get_fixtures", { success: 1, unexpected: "missing result" }, "invalid-response"],
+  ["get_fixtures", { success: 1, result: [null] }, "invalid-response"]
+];
+
+test("failed catalog payloads are never cached or rewritten on a cold miss", async () => {
+  const env = { API_TENNIS_KEY: "server-key", API_TENNIS_PROXY_RATE_LIMIT_DISABLED: "true" };
+  for (const [i, [method, payload, expected]] of catalogCases.entries()) {
+    const request = makeRequest(`/tennis?method=${method}&test_cache=cold-${i}`);
+    let calls = 0;
+    const original = JSON.stringify(payload, null, 2);
+    const fetchImpl = async () => new Response(++calls === 1 ? original : '{"success":1,"result":[{}]}', {
+      headers: { "retry-after": "sensitive detail" }
+    });
+    const failed = makeResponse();
+    await handleAPITennisProxy(request, failed, { env, fetchImpl });
+    assert.equal(failed.statusCode, 200);
+    assert.equal(failed.body, original);
+    assert.equal(failed.headers["x-match-point-cache"], "MISS");
+    assert.equal(failed.headers["cache-control"], "no-store");
+    assert.equal(failed.headers["x-match-point-upstream-error"], expected);
+    assert.doesNotMatch(JSON.stringify(failed.headers), /sensitive detail|server-key/);
+    const recovered = makeResponse();
+    await handleAPITennisProxy(request, recovered, { env, fetchImpl });
+    const hit = makeResponse();
+    await handleAPITennisProxy(request, hit, { env, fetchImpl });
+    assert.equal(calls, 2);
+    assert.equal(hit.headers["x-match-point-cache"], "HIT");
+    assert.equal(hit.headers["x-match-point-upstream-error"], undefined);
+    assert.equal(hit.body, recovered.body);
+  }
+});
+
+test("concurrent catalog failures preserve the last valid payload and do not refresh its age", async () => {
+  const env = {
+    API_TENNIS_KEY: "server-key",
+    API_TENNIS_CURRENT_FIXTURE_CACHE_TTL_MS: "1",
+    API_TENNIS_REFERENCE_CACHE_TTL_MS: "1",
+    API_TENNIS_PROXY_RATE_LIMIT_DISABLED: "true"
+  };
+  const good = JSON.stringify({ success: 1, result: [{ key: 1 }, { key: 2 }] });
+  const cases = [
+    ...catalogCases,
+    ["get_fixtures", { success: 1 }, "empty"],
+    ["get_fixtures", { success: "1" }, "empty"],
+    ["get_fixtures", { success: 1, result: [] }, "empty"]
+  ];
+  for (const [i, [method, payload, expected]] of cases.entries()) {
+    const request = makeRequest(`/tennis?method=${method}&test_cache=warm-${i}`);
+    let calls = 0;
+    const fetchImpl = async () => new Response(++calls === 1 ? good : JSON.stringify(payload));
+    await handleAPITennisProxy(request, makeResponse(), { env, fetchImpl });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const responses = Array.from({ length: 5 }, () => makeResponse());
+    await Promise.all(responses.map(response => handleAPITennisProxy(request, response, { env, fetchImpl })));
+    assert.equal(calls, 2);
+    for (const response of responses) {
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.headers["x-match-point-cache"], "STALE");
+      assert.equal(response.headers["x-match-point-fallback"], "upstream-payload");
+      assert.equal(response.headers["x-match-point-upstream-error"], expected);
+      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.body, good);
+    }
+    const recovered = makeResponse();
+    await handleAPITennisProxy(request, recovered, { env, fetchImpl: async () => new Response(good) });
+    assert.equal(recovered.headers["x-match-point-cache"], "MISS");
+    assert.equal(recovered.headers["x-match-point-upstream-error"], undefined);
+  }
+});
+
+test("a season with only success=1 uses a short fixture TTL without changing the body", async () => {
+  const env = { API_TENNIS_KEY: "server-key", API_TENNIS_PROXY_RATE_LIMIT_DISABLED: "true" };
+  const request = makeRequest("/tennis?method=get_fixtures&date_start=2026-01-01&date_stop=2026-01-02&test_cache=no-season");
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return new Response('{"success":1}');
+  };
+  for (const expected of ["MISS", "HIT"]) {
+    const response = makeResponse();
+    await handleAPITennisProxy(request, response, { env, fetchImpl });
+    assert.equal(response.headers["x-match-point-cache"], expected);
+    if (expected === "MISS") assert.equal(response.headers["cache-control"], "private, max-age=15");
+    assert.equal(response.headers["x-match-point-upstream-error"], undefined);
+    assert.equal(response.body, '{"success":1}');
+  }
+  assert.equal(calls, 1);
+});
+
+test("a genuinely empty fixture window is cacheable, truncated JSON and HTTP 206 are not", async () => {
+  const env = { API_TENNIS_KEY: "server-key", API_TENNIS_PROXY_RATE_LIMIT_DISABLED: "true" };
+  const request = makeRequest("/tennis?method=get_fixtures&test_cache=empty-fixtures");
+  const empty = '{"success":1,"result":[]}';
+  for (const [body, status, issue] of [['{"result":', 200, "invalid-response"], [empty, 206, "partial"], [empty, 200, undefined]]) {
+    const response = makeResponse();
+    await handleAPITennisProxy(request, response, { env, fetchImpl: async () => new Response(body, { status }) });
+    assert.equal(response.statusCode, status);
+    assert.equal(response.body, body);
+    assert.equal(response.headers["x-match-point-upstream-error"], issue);
+  }
+  const cached = makeResponse();
+  await handleAPITennisProxy(request, cached, { env, fetchImpl: async () => { throw new Error("unexpected fetch"); } });
+  assert.equal(cached.headers["x-match-point-cache"], "HIT");
+  assert.equal(cached.body, empty);
 });
 
 test("API Tennis proxy applies dedicated provider rate limit", async () => {

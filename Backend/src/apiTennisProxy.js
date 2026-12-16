@@ -30,6 +30,7 @@ const allowedMethods = new Set([
   "get_standings",
   "get_tournaments"
 ]);
+const catalogMethods = new Set(["get_fixtures", "get_tournaments", "get_standings"]);
 
 export const apiTennisDataPlaneContract = {
   schemaVersion: 1,
@@ -151,22 +152,34 @@ export async function handleAPITennisProxy(request, response, { env = process.en
 
   try {
     const upstream = await fetchSharedUpstream(target, cacheKey, env, fetchImpl);
-    const { body, contentType } = upstream;
+    const { body, contentType, classification, retryAfter } = upstream;
+    const emptyFixtures = classification === "empty";
+    // A previously populated query becoming empty is not reliable evidence
+    // that all of its matches disappeared. Keep the last populated snapshot.
+    const previous = emptyFixtures && cacheEnabled(env) ? proxyCache.get(cacheKey) : undefined;
+    const issue = emptyFixtures && (!previous || previous.emptyFixtures) ? undefined : classification;
+    const issueHeaders = {
+      ...(issue ? { "x-match-point-upstream-error": issue } : {}),
+      ...((issue === "429" || upstream.status === 429) && retryAfter ? { "retry-after": retryAfter } : {})
+    };
 
-    if (upstream.ok && cacheEnabled(env)) {
+    if (upstream.ok && !issue && cacheEnabled(env)) {
       saveCached(cacheKey, {
         status: upstream.status,
         contentType,
         body,
+        emptyFixtures,
         storedAt: Date.now()
       });
-    } else if (isFallbackStatus(upstream.status)) {
+    } else if (issue || isFallbackStatus(upstream.status)) {
       const stale = getCached(cacheKey, env, { allowStale: true });
       if (stale?.entry) {
         proxyMetrics.staleFallbacks += 1;
-        writeCachedResponse(response, stale.entry, "STALE", "upstream-status");
+        const reason = upstream.ok ? "upstream-payload" : "upstream-status";
+        writeCachedResponse(response, stale.entry, "STALE", reason, issue ? issueHeaders : undefined);
         logProxyEvent("stale_fallback", request, target, {
           upstreamStatus: upstream.status,
+          issue,
           statusCode: stale.entry.status
         });
         return;
@@ -175,13 +188,13 @@ export async function handleAPITennisProxy(request, response, { env = process.en
 
     const headers = {
       "content-type": contentType,
-      "cache-control": cacheControlFor(target, env),
-      "x-match-point-cache": "MISS"
+      "cache-control": issue || (upstream.catalog && !upstream.ok) ? "no-store" : cacheControlFor(target, env, emptyFixtures),
+      "x-match-point-cache": "MISS",
+      ...issueHeaders
     };
-    if (upstream.status === 429 && upstream.retryAfter) headers["retry-after"] = upstream.retryAfter;
     response.writeHead(upstream.status, headers);
     response.end(body);
-    logProxyEvent("upstream_response", request, target, { statusCode: upstream.status });
+    logProxyEvent("upstream_response", request, target, { statusCode: upstream.status, issue });
   } catch (error) {
     const stale = getCached(cacheKey, env, { allowStale: true });
     if (stale?.entry) {
@@ -201,6 +214,50 @@ export async function handleAPITennisProxy(request, response, { env = process.en
   }
 }
 
+// API Tennis may encode an error inside a successful HTTP response. Inspect
+// the envelope once per shared request, retaining the original response bytes.
+// Only fixed labels can reach the headers and logs, never a provider message.
+function classifyCatalogResponse(method, status, body) {
+  if (status === 429) return "429";
+  if (status === 206) return "partial";
+  if (status !== 200) return status >= 200 && status < 300 ? "invalid-response" : undefined;
+  let payload;
+  try { payload = JSON.parse(body); }
+  catch { return "invalid-response"; }
+  const rows = payload?.result;
+  const code = (item) => item?.cod ?? item?.code;
+  const rowError = Array.isArray(rows) && rows.find(row => row?.cod || row?.code);
+  const codes = [code(payload), code(payload?.error), code(rows), code(rowError), payload?.error];
+  if (codes.includes(1006) || codes.includes("1006")) return "1006";
+  if (codes.includes(429) || codes.includes("429")) return "429";
+  if (codes.some(value => value && value !== "0") || [0, "0", false, "false"].includes(payload?.success)) {
+    return "provider-error";
+  }
+  for (const meta of [payload, payload?.meta, payload?.pagination]) {
+    if (!meta) continue;
+    if ([meta.partial, meta.truncated, meta.has_more, meta.hasMore].some(flag => [true, 1, "1", "true"].includes(flag)) ||
+        (meta.next_page && !["0", "false"].includes(meta.next_page)) ||
+        [false, 0, "0", "false"].includes(meta.complete) ||
+        (["string", "number"].includes(typeof meta.total) && Number(meta.total) > (rows?.length ?? 0))) {
+      return "partial";
+    }
+  }
+  // A season without fixtures can return just {"success":1}. Rankings and
+  // tournaments do not use this representation and must have actual rows.
+  if (method === "get_fixtures" && [1, "1"].includes(payload?.success) && Object.keys(payload).length === 1) return "empty";
+  if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
+    return "invalid-response";
+  }
+  if (!rows.length) return method === "get_fixtures" ? "empty" : "invalid-response";
+}
+
+function safeRetryAfter(value) {
+  if (!value) return undefined;
+  if (/^\d{1,10}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toUTCString() === value ? value : undefined;
+}
+
 // Share the response bytes, not a consumable Response stream. A rejected
 // request is always removed so reconnect/retry can start a fresh request.
 async function fetchSharedUpstream(target, key, env, fetchImpl) {
@@ -216,10 +273,16 @@ async function fetchSharedUpstream(target, key, env, fetchImpl) {
         headers: { accept: "application/json", "user-agent": "MatchTimeBackend/api-tennis-proxy" },
         signal: controller.signal
       });
+      const body = await response.text();
+      const method = target.searchParams.get("method")?.trim();
+      const catalog = catalogMethods.has(method);
+      const retryAfter = response.headers.get("retry-after");
       return { status: response.status, ok: response.ok,
         contentType: response.headers.get("content-type") ?? "application/json; charset=utf-8",
-        retryAfter: response.headers.get("retry-after"),
-        body: await response.text() };
+        catalog,
+        classification: catalog ? classifyCatalogResponse(method, response.status, body) : undefined,
+        retryAfter: catalog ? safeRetryAfter(retryAfter) : retryAfter,
+        body };
     } finally {
       clearTimeout(timer);
     }
@@ -414,12 +477,17 @@ function staleTtlMs(env) {
   return Number(env.API_TENNIS_STALE_FALLBACK_TTL_MS ?? 900_000);
 }
 
+function responseTtlMs(target, env, emptyFixtures) {
+  const ttl = apiTennisCacheTTL(target, env);
+  return emptyFixtures ? Math.min(ttl, 15_000) : ttl;
+}
+
 function getCached(cacheKey, env, options = {}) {
   if (!cacheEnabled(env)) return null;
   const entry = proxyCache.get(cacheKey);
   if (!entry) return null;
   const age = Date.now() - entry.storedAt;
-  const ttl = apiTennisCacheTTL(new URL(cacheKey), env);
+  const ttl = responseTtlMs(new URL(cacheKey), env, entry.emptyFixtures);
   const fresh = age <= ttl;
   if (fresh) return { entry, fresh: true };
   if (options.allowStale && age <= ttl + staleTtlMs(env)) {
@@ -439,19 +507,20 @@ function saveCached(cacheKey, entry) {
   });
 }
 
-function writeCachedResponse(response, entry, cacheStatus, reason = "") {
+function writeCachedResponse(response, entry, cacheStatus, reason = "", issueHeaders = {}) {
   response.writeHead(entry.status, {
     "content-type": entry.contentType,
     "cache-control": "no-store",
     "x-match-point-cache": cacheStatus,
-    ...(reason ? { "x-match-point-fallback": reason } : {})
+    ...(reason ? { "x-match-point-fallback": reason } : {}),
+    ...issueHeaders
   });
   response.end(entry.body);
 }
 
-function cacheControlFor(target, env) {
+function cacheControlFor(target, env, emptyFixtures) {
   if (!cacheEnabled(env)) return "no-store";
-  const ttlSeconds = Math.max(0, Math.floor(apiTennisCacheTTL(target, env) / 1000));
+  const ttlSeconds = Math.max(0, Math.floor(responseTtlMs(target, env, emptyFixtures) / 1000));
   return ttlSeconds > 0 ? `private, max-age=${ttlSeconds}` : "no-store";
 }
 
