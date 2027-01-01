@@ -1,24 +1,77 @@
 name: Update tennis rankings
 on:
+  push:
+    branches:
+      - 'test/ranking-sync-staging-2027'
   schedule:
     - cron: '50 * * * *'
   workflow_dispatch:
-permissions: {}
+    inputs:
+      target:
+        description: 'Sync target (use staging for validation; production is explicit)'
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
+permissions:
+  contents: read
 concurrency:
-  group: rankings-sync
+  group: rankings-sync-${{ github.event_name == 'push' && 'validation' || github.event_name == 'schedule' && 'production' || inputs.target || 'staging' }}
   cancel-in-progress: false
 jobs:
-  sync:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  validate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Request ranking sync
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Workflow request tests (no credentials)
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Backend tests (isolated database, no production access)
+        working-directory: Backend
+        run: |
+          node --version
+          npm ci
+          npm test
+  sync:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Reject production requests on non-main branches
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'production' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Production synchronization is not permitted from a test branch"
+          exit 1
+      - name: Reject unknown manual target
+        if: github.event_name == 'workflow_dispatch' && inputs.target != '' && inputs.target != 'staging' && inputs.target != 'production'
+        run: |
+          echo "::error::Unknown synchronization target"
+          exit 1
+      - name: Request ranking sync (staging)
+        if: github.event_name == 'workflow_dispatch' && (inputs.target == 'staging' || inputs.target == '')
+        env:
+          RANKING_SYNC_URL: ${{ secrets.STAGING_RANKING_SYNC_URL }}
+          RANKING_SYNC_TOKEN: ${{ secrets.STAGING_RANKING_SYNC_TOKEN }}
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from urllib.parse import urlsplit
+          url = os.environ.get("RANKING_SYNC_URL", "")
+          if not url or urlsplit(url).hostname == "match-point-rr8b.onrender.com":
+              raise SystemExit("Missing staging URL or production host supplied")
+          PYTHON
+          python3 -u .github/scripts/request_ranking_sync.py
+      - name: Request ranking sync (production)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production'))
         env:
           RANKING_SYNC_URL: ${{ secrets.RANKING_SYNC_URL }}
           RANKING_SYNC_TOKEN: ${{ secrets.RANKING_SYNC_TOKEN }}
-        run: |
-          test -n "$RANKING_SYNC_URL" && test -n "$RANKING_SYNC_TOKEN"
-          case "$RANKING_SYNC_URL" in https://*) ;; *) echo 'HTTPS endpoint required' >&2; exit 1 ;; esac
-          curl --fail-with-body --silent --show-error --max-time 150 \
-            --request POST --header "Authorization: Bearer $RANKING_SYNC_TOKEN" \
-            "$RANKING_SYNC_URL"
+        run: python3 -u .github/scripts/request_ranking_sync.py

@@ -13,8 +13,11 @@
     "node": ">=20"
   },
   "optionalDependencies": {
-    "pg": "^8.11.0",
     "ioredis": "^5.4.0",
+    "pg": "^8.11.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
   }
 }

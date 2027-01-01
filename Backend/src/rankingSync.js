@@ -1,5 +1,84 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { buildAPITennisURL } from './apiTennisProxy.js';
+import { buildAPITennisURL, classifyCatalogResponse } from './apiTennisProxy.js';
+import { setTimeout as sleepDefault } from 'node:timers/promises';
+
+export class RankingSyncError extends Error {
+  constructor(code, message, { retryable = false, retryAfter = 0 } = {}) {
+    super(message);
+    this.code = code;
+    this.retryable = retryable;
+    this.retryAfter = retryAfter;
+  }
+}
+
+const critical = (message) => new RankingSyncError('invalid_standings', message);
+const temporary = (message, retryAfter = 0) =>
+  new RankingSyncError('provider_temporary', message, { retryable: true, retryAfter });
+
+function retryDelay(value) {
+  if (!value) return 0;
+  if (/^\d+$/.test(value)) return Math.min(Number(value), 86_400);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, Math.ceil((date - Date.now()) / 1000)) : 0;
+}
+
+// Exactly bounded GET retries: three 30-second attempts plus two waits of
+// at most 15s, inside the three-minute shared lease. No body/URL is logged.
+export async function fetchStandings({ url, tour, fetchImpl = fetch, sleep = sleepDefault, jitter = Math.random }) {
+  const attempts = 3;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let failure;
+    try {
+      const response = await fetchImpl(url, {
+        headers: { accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000)
+      });
+      const status = response.status ?? (response.ok ? 200 : 0);
+      const retryAfter = retryDelay(response.headers?.get?.('retry-after'));
+      if ([408, 425, 429, 500, 502, 503, 504].includes(status)) {
+        await response.body?.cancel?.().catch(() => {});
+        throw temporary(`Provider HTTP ${status}`, retryAfter);
+      }
+      if (status === 401 || status === 403) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new RankingSyncError('provider_auth', `Provider HTTP ${status}`);
+      }
+      if (!response.ok || status !== 200) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new RankingSyncError('provider_contract', `Unexpected provider HTTP ${status}`);
+      }
+      let payload;
+      try { payload = await response.json(); }
+      catch (error) {
+        if (error?.name === 'AbortError' || error?.name === 'TimeoutError' || error instanceof TypeError) throw temporary('Provider body interrupted');
+        throw critical('Provider returned invalid JSON');
+      }
+      const issue = classifyCatalogResponse('get_standings', status, JSON.stringify(payload));
+      if (issue === '429') throw temporary('Provider rate limit (envelope 429)', retryAfter);
+      if (issue) throw critical(`Invalid provider standings envelope (${issue})`);
+      return payload;
+    } catch (error) {
+      failure = error instanceof RankingSyncError ? error
+        : temporary('Provider network or timeout');
+    }
+    console.warn(JSON.stringify({ event: 'ranking_provider_attempt_failed', tour, attempt,
+      code: failure.code, retryable: failure.retryable, retryAfter: failure.retryAfter }));
+    if (!failure.retryable || attempt === attempts) throw failure;
+    const delay = Math.max(2 ** attempt + jitter(), failure.retryAfter);
+    // Never retry earlier than Retry-After or wait beyond the fenced lease.
+    if (delay > 15) throw failure;
+    await sleep(delay * 1000);
+  }
+}
+
+// Errors reaching the database/status/log are controlled labels. Unknown
+// database exceptions can include connection information or raw server text.
+function safeFailure(error) {
+  if (error instanceof RankingSyncError) return error;
+  return new RankingSyncError('database_or_internal', 'Ranking database/internal failure', { retryable: true });
+}
+
 
 // An hourly schedule can be delayed by the scheduler. After three hours
 // without an accepted provider response, or a failed latest attempt, clients
@@ -11,37 +90,53 @@ export function rankingSnapshotIsStale(row, now = Date.now()) {
 
 // API Tennis does not currently provide an official publication date in the
 // standings payload. The hash identifies content, not official freshness.
-export function validateStandings(payload, tour, previousCount = 0) {
-  if (payload?.success !== 1 || !Array.isArray(payload.result) || !payload.result.length) throw new Error('Empty or unsuccessful standings response');
+export function validateStandings(payload, tour, previousCount = 0, minimumRows = 1) {
+  if (payload?.success !== 1 || !Array.isArray(payload.result) || !payload.result.length) throw critical('Empty or unsuccessful standings response');
   const ids = new Set();
   const rows = payload.result.map((row) => {
-    const id = String(row.player_key ?? '').trim();
+    if (!row || typeof row !== 'object' || Array.isArray(row)) throw critical('Invalid standings row');
+    const id = ['string', 'number'].includes(typeof row.player_key) ? String(row.player_key).trim() : '';
     const rank = Number(row.place), points = Number(row.points);
-    if (!id || row.place == null || row.points == null || String(row.place).trim() === '' || String(row.points).trim() === '' || !String(row.player ?? '').trim() || !Number.isInteger(rank) || rank < 1 || !Number.isInteger(points) || points < 0 || (row.league && row.league.toUpperCase() !== tour)) throw new Error('Invalid standings row');
-    if (ids.has(id)) throw new Error('Duplicate player in standings');
+    if (!id || row.place == null || row.points == null || String(row.place).trim() === '' || String(row.points).trim() === '' || typeof row.player !== 'string' || !row.player.trim() || !['number','string'].includes(typeof row.place) || !['number','string'].includes(typeof row.points) || !Number.isSafeInteger(rank) || rank < 1 || !Number.isSafeInteger(points) || points < 0 || typeof row.league !== 'string' || row.league.toUpperCase() !== tour) throw critical('Invalid standings row');
+    if (ids.has(id)) throw critical('Duplicate player in standings');
     ids.add(id);
     return { ...row, player_key: id, place: rank, points: String(points) };
   }).sort((a, b) => a.player_key.localeCompare(b.player_key));
-  if (previousCount && rows.length * 2 < previousCount) throw new Error('Suspiciously incomplete standings response');
+  // Verify the first 100 positions: a large response can still omit
+  // highly ranked players. Competition and dense ties are allowed.
+  if (rows.length < minimumRows) throw critical('Standings below minimum coverage');
+  const ranked = [...rows].sort((a, b) => a.place - b.place);
+  let next = 1;
+  for (let i = 0; i < ranked.length && next <= Math.min(100, minimumRows);) {
+    const rank = ranked[i].place;
+    if (rank > next || (i === 0 && rank !== 1)) throw critical('Standings missing top-ranked positions');
+    let end = i + 1;
+    while (end < ranked.length && ranked[end].place === rank) {
+      if (ranked[end].points !== ranked[i].points) throw critical('Inconsistent tied ranking points');
+      end++;
+    }
+    next = rank + (end - i);
+    i = end;
+  }
+  if (next <= Math.min(100, minimumRows)) throw critical('Standings missing top-ranked positions');
+  if (previousCount && rows.length < Math.ceil(previousCount * 0.8)) throw critical('Suspiciously incomplete standings response');
   const hash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
   return { rows, hash };
 }
 
-export async function syncRankingTour({ pool, tour, env = process.env, fetchImpl = fetch, now = () => new Date(), leaseToken = null }) {
+export async function syncRankingTour({ pool, tour, env = process.env, fetchImpl = fetch, now = () => new Date(), leaseToken = null, sleep, jitter, minimumRows = 100 }) {
   if (!pool || !['ATP', 'WTA'].includes(tour)) throw new Error('Database and valid tour required');
   const started = now();
   await pool.query(`INSERT INTO ranking_snapshots (tour, last_attempt_at) VALUES ($1,$2)
     ON CONFLICT (tour) DO UPDATE SET last_attempt_at = GREATEST(ranking_snapshots.last_attempt_at, EXCLUDED.last_attempt_at)`, [tour, started]);
   try {
     const previous = await pool.query('SELECT row_count, snapshot FROM ranking_snapshots WHERE tour=$1', [tour]);
-    const url = buildAPITennisURL(`/tennis?method=get_standings&event_type=${tour}`, env);
-    const response = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
-    const payload = await response.json();
-    if (payload?.success === 1 && Array.isArray(payload.result)) {
-      await pool.query('UPDATE ranking_snapshots SET last_provider_success_at=$2 WHERE tour=$1 AND (last_provider_success_at IS NULL OR last_provider_success_at <= $2)', [tour, now()]);
-    }
-    const { rows, hash } = validateStandings(payload, tour, previous.rows[0]?.row_count ?? 0);
+    let url;
+    try { url = buildAPITennisURL(`/tennis?method=get_standings&event_type=${tour}`, env); }
+    catch { throw new RankingSyncError('provider_configuration', 'Provider URL/key not configured'); }
+    const payload = await fetchStandings({ url, tour, fetchImpl, sleep, jitter });
+    await pool.query('UPDATE ranking_snapshots SET last_provider_success_at=$2 WHERE tour=$1 AND (last_provider_success_at IS NULL OR last_provider_success_at <= $2)', [tour, now()]);
+    const { rows, hash } = validateStandings(payload, tour, previous.rows[0]?.row_count ?? 0, minimumRows);
     const oldRows = previous.rows[0]?.snapshot?.result ?? [];
     const old = new Map(oldRows.map(row => [String(row.player_key), row]));
     const incoming = new Set(rows.map(row => row.player_key));
@@ -66,14 +161,15 @@ export async function syncRankingTour({ pool, tour, env = process.env, fetchImpl
         AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM ranking_sync_lease
           WHERE name = 'rankings' AND token = $7 AND expires_at > clock_timestamp()))
       RETURNING version`, [tour, JSON.stringify({ success: 1, result: rows }), rows.length, hash, finished, started, leaseToken]);
-    if (result.rowCount !== 1) throw new Error('Ranking snapshot was not published: lease expired or a newer attempt won');
+    if (result.rowCount !== 1) throw new RankingSyncError('lease_expired', 'Ranking snapshot was not published: lease expired or a newer attempt won', { retryable: true });
     // pool.query resolves after its autonomous statement has committed.
     console.info(JSON.stringify({ event: 'ranking_sync_success', tour, count: rows.length, version: hash, changes, published: true }));
     return { tour, count: rows.length, version: hash, published: true };
   } catch (error) {
-    await pool.query('UPDATE ranking_snapshots SET last_error=$2 WHERE tour=$1 AND last_attempt_at=$3', [tour, String(error.message).slice(0, 300), started]).catch(() => {});
-    console.error(JSON.stringify({ event: 'ranking_sync_failure', tour, error: error.message }));
-    throw error;
+    const failure = safeFailure(error);
+    await pool.query('UPDATE ranking_snapshots SET last_error=$2 WHERE tour=$1 AND last_attempt_at=$3', [tour, failure.message, started]).catch(() => {});
+    console.error(JSON.stringify({ event: 'ranking_sync_failure', tour, code: failure.code, retryable: failure.retryable, error: failure.message }));
+    throw failure;
   }
 }
 
@@ -105,7 +201,7 @@ async function withRankingSyncLease(pool, operation) {
     return { locked: false, results };
   } finally {
     await pool.query("DELETE FROM ranking_sync_lease WHERE name = 'rankings' AND token = $1", [token]).catch(error => {
-      console.error(JSON.stringify({ event: 'ranking_sync_lease_release_failed', error: error.message }));
+      console.error(JSON.stringify({ event: 'ranking_sync_lease_release_failed', code: 'database_or_internal' }));
     });
   }
 }
@@ -143,7 +239,7 @@ export function createDemandRankingRefresh({ pool, sync = syncDueRankingsWithLoc
     if (lastStartedAt !== null && currentTime >= lastStartedAt && currentTime - lastStartedAt < 30_000) return null;
     lastStartedAt = currentTime;
     inFlight = Promise.resolve().then(() => sync({ pool }))
-      .catch(error => { log(JSON.stringify({ event: 'ranking_demand_sync_failure', error: error.message })); })
+      .catch(error => { log(JSON.stringify({ event: 'ranking_demand_sync_failure', code: 'sync_failed' })); })
       .finally(() => { inFlight = null; });
     return inFlight;
   };

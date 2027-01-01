@@ -1,5 +1,5 @@
 import http from "node:http";
-import { handleRankingSyncRequest } from "./rankingSyncEndpoint.js";
+import { handleRankingSyncRequest, rankingSyncAuthorized } from "./rankingSyncEndpoint.js";
 import { rankingSnapshotIsStale, createDemandRankingRefresh } from "./rankingSync.js";
 import { DeviceTokenStore } from "./deviceTokenStore.js";
 import { DeviceRegistry } from "./subscriptions/deviceRegistry.js";
@@ -73,6 +73,11 @@ const rateLimiter = createRateLimiter({
   max: Number(process.env.RATE_LIMIT_MAX ?? 60)
 });
 
+// Keep authorized scheduler traffic separate from shared public IP quotas.
+// Invalid credentials still have to pass the public limiter; the authenticated
+// endpoint has its own quota and the database lease prevents overlapping syncs.
+const rankingSyncLimiter = createRateLimiter({ windowMs: 60_000, max: 5 });
+
 // CORS: defaults to "no cross-origin" — set ALLOWED_ORIGINS (comma-separated)
 // only for the origins you actually serve. The iOS client itself does not
 // trigger CORS, but a misconfigured web debug tool would.
@@ -126,14 +131,21 @@ const server = http.createServer(async (request, response) => {
       });
     }
 
-    if (!rateLimiter.allow(clientIP(request))) {
-      response.setHeader("retry-after", String(Math.ceil(rateLimiter.windowMs / 1000)));
-      return sendJSON(response, 429, { ok: false, error: "Too many requests" });
+    const requestURL = new URL(request.url, "http://localhost");
+    const isRankingSync = request.method === "POST" && requestURL.pathname === "/rankings/sync";
+    const authorizedSync = isRankingSync && rankingSyncAuthorized(request.headers.authorization);
+    const limiter = authorizedSync ? rankingSyncLimiter : rateLimiter;
+    if (!limiter.allow(authorizedSync ? "ranking-scheduler" : clientIP(request))) {
+      response.setHeader("retry-after", String(Math.ceil(limiter.windowMs / 1000)));
+      console.warn(JSON.stringify({ event: "backend_rate_limited", scope: authorizedSync ? "ranking-sync" : "public" }));
+      return sendJSON(response, 429, { ok: false, error: "Too many requests", code: "backend_rate_limit", retryable: true });
     }
 
-    const requestURL = new URL(request.url, "http://localhost");
-    if (request.method === "POST" && requestURL.pathname === "/rankings/sync") {
+    if (isRankingSync) {
       const result = await handleRankingSyncRequest({ authorization: request.headers.authorization, pool: postgresPool });
+      response.setHeader("cache-control", "no-store");
+      if (result.retryAfter) response.setHeader("retry-after", String(Math.ceil(result.retryAfter)));
+      console.info(JSON.stringify({ event: "ranking_sync_http", status: result.status, code: result.body.code ?? "published" }));
       return sendJSON(response, result.status, result.body);
     }
     if (request.method === "GET" && requestURL.pathname === "/rankings/status" && process.env.RANKING_SNAPSHOTS_ENABLED === "true") {

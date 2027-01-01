@@ -217,7 +217,7 @@ export async function handleAPITennisProxy(request, response, { env = process.en
 // API Tennis may encode an error inside a successful HTTP response. Inspect
 // the envelope once per shared request, retaining the original response bytes.
 // Only fixed labels can reach the headers and logs, never a provider message.
-function classifyCatalogResponse(method, status, body) {
+export function classifyCatalogResponse(method, status, body) {
   if (status === 429) return "429";
   if (status === 206) return "partial";
   if (status !== 200) return status >= 200 && status < 300 ? "invalid-response" : undefined;

@@ -55,7 +55,7 @@ test('demand refresh coalesces requests and rechecks due tours after database le
   const db = testDatabase();
   let calls = 0, release;
   const gate = new Promise(resolve => { release = resolve; });
-  const sync = ({ pool }) => syncDueRankingsWithLock({ pool, env, now: db.now, fetchImpl: async url => {
+  const sync = ({ pool }) => syncDueRankingsWithLock({ pool, env, minimumRows: 1, now: db.now, fetchImpl: async url => {
     calls++; await gate; return response(url.searchParams.get('event_type'));
   } });
   const refreshA = createDemandRankingRefresh({ pool: db, sync, now: () => db.now().getTime() });
@@ -100,7 +100,7 @@ test('missing tour snapshot is recovered without re-fetching a fresh tour', asyn
   db.rows.get('WTA').last_success_at = db.now();
   const calls = [];
   const refresh = createDemandRankingRefresh({ pool: db, sync: ({ pool }) => syncDueRankingsWithLock({
-    pool, env, now: db.now, fetchImpl: async url => {
+    pool, env, minimumRows: 1, now: db.now, fetchImpl: async url => {
       const tour = url.searchParams.get('event_type'); calls.push(tour); return response(tour);
     }
   }) });
@@ -113,7 +113,7 @@ test('provider failure preserves its tour, enforces persisted cooldown, and retr
   const db = testDatabase();
   const calls = [];
   let failed = true;
-  const sync = ({ pool }) => syncDueRankingsWithLock({ pool, env, now: db.now, fetchImpl: async url => {
+  const sync = ({ pool }) => syncDueRankingsWithLock({ pool, env, minimumRows: 1, now: db.now, sleep: async () => {}, fetchImpl: async url => {
     const tour = url.searchParams.get('event_type'); calls.push(tour);
     return tour === 'ATP' && failed ? { ok: false, status: 503 } : response(tour);
   } });
@@ -123,10 +123,10 @@ test('provider failure preserves its tour, enforces persisted cooldown, and retr
   assert.ok(db.rows.get('ATP').last_error);
   // Recreating the handler models a server restart; cooldown survives in DB.
   await createDemandRankingRefresh({ pool: db, sync, log: () => {} })();
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
   db.advance(16 * 60_000); failed = false;
   await createDemandRankingRefresh({ pool: db, sync, log: () => {} })();
-  assert.deepEqual(calls, ['ATP', 'WTA', 'ATP']);
+  assert.deepEqual(calls, ['ATP', 'WTA', 'ATP', 'ATP', 'ATP']);
   assert.equal(db.rows.get('ATP').snapshot.result[0].points, '10');
   assert.equal(db.rows.get('ATP').last_error, null);
 });

@@ -27,7 +27,7 @@ test('retained rankings are stale after failed attempts or missed scheduled upda
 test('hash is stable across order and changes with ranking values', () => {
   const a = row('a',1,100), b = row('b',2,90);
   assert.equal(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([b,a]), 'ATP').hash);
-  assert.notEqual(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([row('a',2,80),b]), 'ATP').hash);
+  assert.notEqual(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([row('a',1,80),b]), 'ATP').hash);
 });
 test('rejects duplicates, invalid rows, wrong tour and suspicious truncation', () => {
   for (const rows of [[row('a',1,2), row('a',2,3)], [row('a',0,2)], [row('a',1,2,'WTA')]]) assert.throws(() => validateStandings(payload(rows), 'ATP'));
@@ -35,23 +35,23 @@ test('rejects duplicates, invalid rows, wrong tour and suspicious truncation', (
 });
 test('replacement handles additions and removals without modifying the other tour', async () => {
   const db = store();
-  await syncRankingTour({ pool: db, tour: 'ATP', env, fetchImpl: fetchRows([row('a',1,100), row('b',2,90)]) });
-  await syncRankingTour({ pool: db, tour: 'WTA', env, fetchImpl: fetchRows([row('w',1,80,'WTA')]) });
-  await syncRankingTour({ pool: db, tour: 'ATP', env, fetchImpl: fetchRows([row('a',2,80), row('c',1,110)]) });
+  await syncRankingTour({ pool: db, tour: 'ATP', env, minimumRows: 1, fetchImpl: fetchRows([row('a',1,100), row('b',2,90)]) });
+  await syncRankingTour({ pool: db, tour: 'WTA', env, minimumRows: 1, fetchImpl: fetchRows([row('w',1,80,'WTA')]) });
+  await syncRankingTour({ pool: db, tour: 'ATP', env, minimumRows: 1, fetchImpl: fetchRows([row('a',2,80), row('c',1,110)]) });
   assert.deepEqual(db.data.get('ATP').snapshot.result.map(r => r.player_key), ['a','c']);
   assert.equal(db.data.get('ATP').snapshot.result[0].points, '80');
   assert.equal(db.data.get('WTA').snapshot.result[0].player_key, 'w');
 });
 test('invalid response and provider failures preserve valid snapshot', async () => {
   const db = store();
-  await syncRankingTour({ pool: db, tour:'ATP', env, fetchImpl:fetchRows([row('a',1,100),row('b',2,90)]) });
+  await syncRankingTour({ pool: db, tour:'ATP', env, minimumRows: 1, fetchImpl:fetchRows([row('a',1,100),row('b',2,90)]) });
   const original = db.data.get('ATP').version;
-  await assert.rejects(syncRankingTour({ pool:db,tour:'ATP',env,fetchImpl:fetchRows([row('x',0,3)]) }));
-  await assert.rejects(syncRankingTour({ pool:db,tour:'ATP',env,fetchImpl:async () => { throw Error('offline'); } }));
+  await assert.rejects(syncRankingTour({ pool:db,tour:'ATP',env, minimumRows: 1,fetchImpl:fetchRows([row('x',0,3)]) }));
+  await assert.rejects(syncRankingTour({ pool:db,tour:'ATP',env, minimumRows: 1,sleep:async () => {}, fetchImpl:async () => { throw Error('offline'); } }));
   assert.equal(db.data.get('ATP').version, original);
 });
 test('failure in one circuit does not prevent success in the other', async () => {
   const db = store();
-  await assert.rejects(syncAllRankings({ pool:db, env, fetchImpl:async url => url.searchParams.get('event_type') === 'ATP' ? ({ ok:false, status:503 }) : ({ ok:true, json:async()=>payload([row('w',1,10,'WTA')]) }) }));
+  await assert.rejects(syncAllRankings({ pool:db, env, minimumRows: 1, sleep:async () => {}, fetchImpl:async url => url.searchParams.get('event_type') === 'ATP' ? ({ ok:false, status:503 }) : ({ ok:true, json:async()=>payload([row('w',1,10,'WTA')]) }) }));
   assert.equal(db.data.get('WTA').row_count, 1);
 });

@@ -162,31 +162,33 @@ final class DataSyncService {
     func syncPlayersAndRankings(tour: String? = nil) async throws {
         if tour == nil {
             var failures: [Error] = []
-            var successCount = 0
             for requestedTour in ["ATP", "WTA"] {
                 do {
                     try await syncPlayersAndRankings(tour: requestedTour)
-                    successCount += 1
                 } catch {
                     failures.append(error)
                 }
             }
-            if successCount == 0 {
-                throw failures.first ?? DataSyncError.emptyResponse("rankings")
+            // Both tours were attempted and can commit independently; a
+            // partial update must not advance the shared "last synced" date.
+            if let failure = failures.first {
+                throw failure
             }
             return
         }
 
-        var players: [PlayerDTO]
+        var players: [PlayerDTO] = []
         do {
             players = try await api.players(tour: tour)
+            try validate(players, context: "jogadores")
         } catch {
-            try await syncPlayerFallback(originalError: error)
-            return
-        }
-        if players.isEmpty {
-            try await syncPlayerFallback(originalError: DataSyncError.emptyResponse("jogadores"))
-            return
+            // A successful fallback may populate players, but is not proof
+            // that standings were actually received.
+            do {
+                try await syncPlayerFallback(originalError: error)
+            } catch {
+                AppLogger.recordFailure(category: "sync", operation: "ranking player fallback", error: error)
+            }
         }
         // Sanity cap: a real ranking list never exceeds a few thousand entries.
         // Without this, a misbehaving API returning tens of thousands of records
@@ -196,7 +198,6 @@ final class DataSyncService {
             AppLogger.api.warning("Player sync received \(players.count, privacy: .public) records; truncating to \(playerSanityLimit, privacy: .public)")
             players = Array(players.prefix(playerSanityLimit))
         }
-        try validate(players, context: "jogadores")
         var playersById: [String: Player] = [:]
         let favoriteSnapshot = favoritePlayerIdentitySnapshot()
         for p in players {
@@ -206,14 +207,37 @@ final class DataSyncService {
             }
             playersById[p.id] = model
         }
-        if let rankings = await optionalAPICall("rankings \(tour ?? "default")", operation: { try await api.rankings(tour: tour) }), !rankings.isEmpty {
-            for r in rankings {
-                _ = RankingEntry.upsert(from: r, playersById: playersById, in: context)
-            }
-            let storedRankings = fetch(FetchDescriptor<RankingEntry>(), context: "widget ranking snapshots")
-            services.widgetSnapshots.replaceTopRankingPlayers(storedRankings)
+        // Retain independently fetched players even if standings are
+        // unavailable. Do not treat empty/failed standings as a success.
+        try context.save()
+        let rankings = try await api.rankings(tour: tour)
+        try validate(rankings, context: "rankings")
+        guard Set(rankings.map(\.id)).count == rankings.count,
+              rankings.allSatisfy({ $0.rank > 0 && $0.points >= 0 &&
+                  !$0.playerId.isEmpty && !$0.playerName.isEmpty &&
+                  $0.tour.uppercased() == tour?.uppercased() }) else {
+            throw DataSyncError.provider("O serviço retornou rankings inconsistentes.")
         }
-        saveContext("syncPlayersAndRankings")
+        for r in rankings {
+            if playersById[r.playerId] == nil {
+                // Standings contain real player identity even when the
+                // player endpoint/fallback did not provide this player.
+                let dto = PlayerDTO(id: r.playerId, name: r.playerName,
+                    nationality: r.nationality, tour: r.tour, birthDate: nil)
+                let playerKey = dto.id
+                let descriptor = FetchDescriptor<Player>(predicate: #Predicate { $0.externalKey == playerKey })
+                // Reuse existing metadata where possible.
+                let player = try context.fetch(descriptor).first ?? Player.upsert(from: dto, in: context)
+                if isFavoritePlayer(dto, in: favoriteSnapshot) {
+                    player.isFavorite = true
+                }
+                playersById[r.playerId] = player
+            }
+            _ = RankingEntry.upsert(from: r, playersById: playersById, in: context)
+        }
+        try context.save()
+        let storedRankings = try context.fetch(FetchDescriptor<RankingEntry>())
+        services.widgetSnapshots.replaceTopRankingPlayers(storedRankings)
     }
 
     func syncFixtures(

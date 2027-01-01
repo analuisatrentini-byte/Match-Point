@@ -63,13 +63,13 @@ test('lease prevents overlapping attempts and is released after both circuits co
   const db = leaseStore();
   let finishFetch;
   const gate = new Promise(resolve => { finishFetch = resolve; });
-  const first = syncAllRankingsWithLock({ pool: db, env: apiEnv, fetchImpl: async url => { await gate; return validResponse(url); } });
+  const first = syncAllRankingsWithLock({ pool: db, env: apiEnv, minimumRows: 1, fetchImpl: async url => { await gate; return validResponse(url); } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal((await syncAllRankingsWithLock({ pool: db })).locked, true);
   finishFetch();
   assert.equal((await first).locked, false);
   assert.equal(db.rows.size, 2);
-  assert.equal((await syncAllRankingsWithLock({ pool: db, env: apiEnv, fetchImpl: async url => validResponse(url) })).locked, false);
+  assert.equal((await syncAllRankingsWithLock({ pool: db, env: apiEnv, minimumRows: 1, fetchImpl: async url => validResponse(url) })).locked, false);
 });
 
 test('expired lease cannot publish stale snapshots or log success', async () => {
@@ -80,7 +80,7 @@ test('expired lease cannot publish stale snapshots or log success', async () => 
   const original = console.info;
   console.info = message => messages.push(message);
   try {
-    const sync = syncAllRankingsWithLock({ pool: db, env: apiEnv, fetchImpl: async url => { await gate; return validResponse(url); } });
+    const sync = syncAllRankingsWithLock({ pool: db, env: apiEnv, minimumRows: 1, fetchImpl: async url => { await gate; return validResponse(url); } });
     await new Promise(resolve => setImmediate(resolve));
     db.expire();
     releaseFetch();
@@ -97,7 +97,7 @@ for (const failedTour of ['ATP', 'WTA']) {
       const fetchImpl = async url => failureKind === 'provider' && url.searchParams.get('event_type') === failedTour ? { ok: false, status: 503 } : validResponse(url);
       const result = await handleRankingSyncRequest({
         pool: db, env, authorization: auth,
-        sync: ({ pool }) => syncAllRankingsWithLock({ pool, env: apiEnv, fetchImpl })
+        sync: ({ pool }) => syncAllRankingsWithLock({ pool, env: apiEnv, minimumRows: 1, fetchImpl, sleep: async () => {} })
       });
       assert.equal(result.status, 503);
       assert.equal(db.rows.get(failedTour).snapshot, undefined);
