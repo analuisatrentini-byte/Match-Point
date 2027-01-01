@@ -90,13 +90,19 @@ export function rankingSnapshotIsStale(row, now = Date.now()) {
 
 // API Tennis does not currently provide an official publication date in the
 // standings payload. The hash identifies content, not official freshness.
+function integerField(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : NaN;
+  if (typeof value !== 'string' || !/^[0-9]+$/.test(value.trim())) return NaN;
+  return Number(value.trim());
+}
+
 export function validateStandings(payload, tour, previousCount = 0, minimumRows = 1) {
   if (payload?.success !== 1 || !Array.isArray(payload.result) || !payload.result.length) throw critical('Empty or unsuccessful standings response');
   const ids = new Set();
   const rows = payload.result.map((row) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) throw critical('Invalid standings row');
     const id = ['string', 'number'].includes(typeof row.player_key) ? String(row.player_key).trim() : '';
-    const rank = Number(row.place), points = Number(row.points);
+    const rank = integerField(row.place), points = integerField(row.points);
     if (!id || row.place == null || row.points == null || String(row.place).trim() === '' || String(row.points).trim() === '' || typeof row.player !== 'string' || !row.player.trim() || !['number','string'].includes(typeof row.place) || !['number','string'].includes(typeof row.points) || !Number.isSafeInteger(rank) || rank < 1 || !Number.isSafeInteger(points) || points < 0 || typeof row.league !== 'string' || row.league.toUpperCase() !== tour) throw critical('Invalid standings row');
     if (ids.has(id)) throw critical('Duplicate player in standings');
     ids.add(id);
@@ -106,6 +112,18 @@ export function validateStandings(payload, tour, previousCount = 0, minimumRows 
   // highly ranked players. Competition and dense ties are allowed.
   if (rows.length < minimumRows) throw critical('Standings below minimum coverage');
   const ranked = [...rows].sort((a, b) => a.place - b.place);
+  // Check points and tie integrity throughout the ranking, not only top 100.
+  // A missing low-ranked player can still leave a structurally valid response;
+  // detecting that requires a same-publication authoritative reference.
+  let previousPoints = Infinity;
+  for (let i = 0; i < ranked.length; i++) {
+    const points = Number(ranked[i].points);
+    if (points > previousPoints) throw critical('Points increase at a lower ranking position');
+    if (i && ranked[i].place === ranked[i - 1].place && ranked[i].points !== ranked[i - 1].points) {
+      throw critical('Inconsistent tied ranking points');
+    }
+    previousPoints = points;
+  }
   let next = 1;
   for (let i = 0; i < ranked.length && next <= Math.min(100, minimumRows);) {
     const rank = ranked[i].place;

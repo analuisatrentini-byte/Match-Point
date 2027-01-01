@@ -5,6 +5,7 @@ import {
   apiTennisCacheTTL,
   apiTennisDataPlaneContract,
   buildAPITennisURL,
+  classifyCatalogResponse,
   handleAPITennisProxy,
   normalizeAPITennisWebSocketClose,
   productionReadiness
@@ -374,4 +375,19 @@ test("concurrent identical requests share one upstream response and recover afte
   fail = false;
   await handleAPITennisProxy(request, makeResponse(), { env, fetchImpl });
   assert.equal(calls, 3);
+});
+
+test("draw endpoint requires explicit season and validates upstream edition and provenance", async () => {
+  const env={API_TENNIS_KEY:"test-only"};
+  const path="/tennis?method=get_draw&tournament_key=1237&tournament_season=2026&include_qualification=1";
+  const target=buildAPITennisURL(path,env);
+  assert.equal(target.searchParams.get("tournament_season"),"2026");
+  assert.throws(()=>buildAPITennisURL("/tennis?method=get_draw&tournament_key=1237",env),/explicit season/);
+  assert.throws(()=>buildAPITennisURL(path+"&tournament_season=2027",env),/explicit season/);
+  const response = {success:1,result:{source:"draw_feed",tournament:{tournament_key:"1237",tournament_season:"2026"},brackets:[{stage:"Singles - Main",qualification:false,rounds:[{round_name:"Final",matches:[{first_player:null,second_player:null}]}]}]}};
+  assert.equal(classifyCatalogResponse("get_draw",200,JSON.stringify(response),target),undefined);
+  assert.equal(classifyCatalogResponse("get_draw",200,JSON.stringify({...response,result:{...response.result,source:"reconstructed_from_results"}}),target),undefined);
+  assert.equal(classifyCatalogResponse("get_draw",200,JSON.stringify({...response,result:{...response.result,source:"unknown"}}),target),"invalid-response");
+  assert.equal(classifyCatalogResponse("get_draw",200,JSON.stringify({...response,result:{...response.result,tournament:{tournament_key:"1237",tournament_season:"2027"}}}),target),"invalid-response");
+  assert.equal(classifyCatalogResponse("get_draw",200,JSON.stringify({success:1,result:[]}),target),"invalid-response");
 });

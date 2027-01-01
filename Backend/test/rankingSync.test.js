@@ -27,7 +27,7 @@ test('retained rankings are stale after failed attempts or missed scheduled upda
 test('hash is stable across order and changes with ranking values', () => {
   const a = row('a',1,100), b = row('b',2,90);
   assert.equal(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([b,a]), 'ATP').hash);
-  assert.notEqual(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([row('a',1,80),b]), 'ATP').hash);
+  assert.notEqual(validateStandings(payload([a,b]), 'ATP').hash, validateStandings(payload([row('a',1,110),b]), 'ATP').hash);
 });
 test('rejects duplicates, invalid rows, wrong tour and suspicious truncation', () => {
   for (const rows of [[row('a',1,2), row('a',2,3)], [row('a',0,2)], [row('a',1,2,'WTA')]]) assert.throws(() => validateStandings(payload(rows), 'ATP'));

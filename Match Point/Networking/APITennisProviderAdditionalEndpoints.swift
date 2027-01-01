@@ -18,7 +18,6 @@ func fixtures(
 ) async throws -> [MatchDTO] {
     try await instrumented(.fixtures) {
         var collected: [MatchDTO] = []
-        var lastError: Error?
 
         for date in Self.fixtureDates(from: startDate, to: endDate) {
             var query: [String: String] = [
@@ -28,21 +27,18 @@ func fixtures(
             if let tournamentKey, !tournamentKey.isEmpty {
                 query["tournament_key"] = tournamentKey
             }
-            do {
-                let response: APIEnvelope<[APIFixture]> = try await request(
-                    method: "get_fixtures",
-                    extraQuery: query
-                )
-                collected.append(contentsOf: (response.result ?? []).map(mapFixture))
-            } catch {
-                lastError = error
-            }
+            // A partial date window must not look like a complete catalog.
+            // If any request fails, let DataSyncService retain cached data.
+            let response: APIEnvelope<[APIFixture]> = try await request(
+                method: "get_fixtures",
+                extraQuery: query
+            )
+            guard response.success == 1 else { throw APIError(message: "Programação incompleta.") }
+            collected.append(contentsOf: (response.result ?? []).map(mapFixture))
         }
 
-        if collected.isEmpty, let lastError {
-            throw lastError
-        }
-        return collected
+        var seen = Set<String>()
+        return collected.filter { seen.insert($0.id).inserted }
     }
 }
 
@@ -123,16 +119,15 @@ private static let fixtureDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd"
-    // API Tennis expects UTC-aligned ISO dates for date_start/date_stop. Using
-    // the user's local time zone shifts the calendar day forward or backward
-    // around midnight and produces "incorrect date format" errors on the
-    // server side, so we anchor the formatter to UTC.
-    formatter.timeZone = TimeZone(identifier: "UTC")
+    // API Tennis accepts an explicit timezone. Match the query day boundaries
+    // to the timezone used for decoding provider timestamps.
+    formatter.timeZone = TimeZone(identifier: TennisAPIConfiguration.timeZone)
     return formatter
 }()
 
 private static func fixtureDates(from startDate: Date, to endDate: Date) -> [Date] {
-    let calendar = Calendar(identifier: .gregorian)
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: TennisAPIConfiguration.timeZone) ?? .gmt
     let start = calendar.startOfDay(for: min(startDate, endDate))
     let end = calendar.startOfDay(for: max(startDate, endDate))
     var dates: [Date] = []
@@ -175,6 +170,7 @@ private func mapFixture(_ fixture: APIFixture) -> MatchDTO {
         date: parseDate(dateString: fixture.eventDate, timeString: fixture.eventTime) ?? .distantPast,
         tournamentId: fixture.tournamentKey?.value,
         tournamentName: fixture.tournamentName,
+        tour: providerSinglesTour(fixture.eventTypeType ?? fixture.eventType),
         player1Id: firstPlayerID,
         player2Id: secondPlayerID,
         player1Name: firstPlayerName,

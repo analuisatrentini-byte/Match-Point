@@ -19,6 +19,9 @@ struct TournamentDetailView: View {
     @Query(sort: \RankingEntry.rank) private var rankings: [RankingEntry]
     @State private var selectedTab: DetailTab = .draw
     @State private var selectedRoundIndex = 0
+    @State private var providerDraw: ProviderTournamentDraw?
+    @State private var providerDrawLoading = false
+    @State private var providerDrawUnavailable = false
     @State private var selectedScheduleDate: Date?
     @State private var isPresentingScenario = false
     var tournament: Tournament
@@ -252,6 +255,7 @@ struct TournamentDetailView: View {
         VStack(spacing: 16) {
             drawTopBar
             drawHeader
+            providerDrawPanel
 
             if drawStages.isEmpty {
                 ContentUnavailableView(
@@ -261,6 +265,9 @@ struct TournamentDetailView: View {
                 )
                 .padding(.vertical, 24)
             } else {
+                Text("Chave reconstruída a partir das partidas disponíveis")
+                    .font(.caption)
+                    .foregroundStyle(Color.readableSecondary)
                 roundRail
                 drawCanvas
             }
@@ -274,6 +281,76 @@ struct TournamentDetailView: View {
                 .strokeBorder(Color.teal.opacity(0.22), lineWidth: 1)
         )
         .accessibilityIdentifier("tournament-draw-tab")
+    }
+
+    private var providerDrawPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let draw = providerDraw {
+                Text(draw.isPublishedDraw ? "Chave publicada pelo provedor" : "Chave reconstruída pelo provedor")
+                    .font(.subheadline.weight(.semibold))
+                if providerDrawUnavailable {
+                    Text("Última chave recebida · atualização indisponível")
+                        .font(.caption)
+                        .foregroundStyle(Color.readableSecondary)
+                }
+                Text("Edição \(draw.tournament.tournamentSeason.value) · API Tennis")
+                    .font(.caption)
+                    .foregroundStyle(Color.readableSecondary)
+                ForEach(Array(draw.brackets.enumerated()), id: \.offset) { _, bracket in
+                    DisclosureGroup(bracket.stage) {
+                        ForEach(Array(bracket.rounds.enumerated()), id: \.offset) { _, round in
+                            DisclosureGroup(round.roundName) {
+                                ForEach(Array(round.matches.enumerated()), id: \.offset) { _, slot in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(slot.firstPlayer?.name ?? "TBD")
+                                        Text(slot.secondPlayer?.name ?? "TBD")
+                                        if let status = slot.status { Text(status).font(.caption) }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if providerDrawLoading {
+                ProgressView("Consultando chave da edição")
+            } else {
+                Text(providerDrawUnavailable ? "Chave do provedor indisponível" : "Consulte a chave da edição no provedor")
+                    .font(.caption)
+                    .foregroundStyle(Color.readableSecondary)
+            }
+            Button("Atualizar chave do provedor") {
+                Task { await loadProviderDraw() }
+            }
+            .disabled(providerDrawLoading)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: tournament.id) {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TESTING") { return }
+            #endif
+            await loadProviderDraw()
+        }
+    }
+
+    @MainActor
+    private func loadProviderDraw() async {
+        guard let key = tournament.externalKey, key.allSatisfy({ $0.isNumber }), !key.isEmpty,
+              !providerDrawLoading else { return }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: TennisAPIConfiguration.timeZone) ?? .gmt
+        let season = calendar.component(.year, from: tournament.startDate)
+        providerDrawLoading = true
+        defer { providerDrawLoading = false }
+        do {
+            providerDraw = try await TennisAPI().tournamentDraw(tournamentKey: key, season: season)
+            providerDrawUnavailable = false
+        } catch {
+            // Keep the last valid provider draw, clearly flag failed refresh.
+            providerDrawUnavailable = true
+        }
     }
 
     private var drawTopBar: some View {

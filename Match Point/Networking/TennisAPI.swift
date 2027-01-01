@@ -86,6 +86,22 @@ struct TennisAPI {
         try await provider.liveOdds(matchKey: matchKey)
     }
 
+    func tournamentDraw(tournamentKey: String, season: Int) async throws -> ProviderTournamentDraw {
+        let response: APIEnvelope<ProviderTournamentDraw> = try await provider.request(
+            method: "get_draw",
+            extraQuery: ["tournament_key": tournamentKey, "tournament_season": String(season),
+                         "include_qualification": "1", "timezone": TennisAPIConfiguration.timeZone]
+        )
+        guard response.success == 1, let draw = response.result,
+              draw.tournament.tournamentKey.value == tournamentKey,
+              draw.tournament.tournamentSeason.value == String(season),
+              ["draw_feed", "reconstructed_from_results"].contains(draw.source),
+              !draw.brackets.isEmpty else {
+            throw APIError(message: "Chave desta edição ainda não está disponível.")
+        }
+        return draw
+    }
+
     func officialRankingProjection(
         tour: String? = nil,
         tournamentKey: String? = nil,
@@ -142,7 +158,8 @@ struct APITennisProvider {
     func tournaments() async throws -> [TournamentDTO] {
         try await instrumented(.tournaments) {
             let response: APIEnvelope<[APITournament]> = try await request(method: "get_tournaments")
-            return (response.result ?? []).map(TournamentDTO.init)
+            guard response.success == 1 else { throw APIError(message: "Catálogo de torneios indisponível.") }
+            return (response.result ?? []).compactMap(TournamentDTO.init)
         }
     }
 
@@ -196,20 +213,21 @@ struct APITennisProvider {
 
         let livePlayers: [PlayerDTO]
         do {
-            livePlayers = try await liveMatches().flatMap { match in
-                [
+            livePlayers = try await liveMatches().flatMap { match -> [PlayerDTO] in
+                guard let matchTour = match.tour, matchTour == normalizeTour(tour) else { return [] }
+                return [
                     PlayerDTO(
                         id: match.player1Id,
                         name: match.player1Name,
                         nationality: match.player1Country,
-                        tour: normalizeTour(tour),
+                        tour: matchTour,
                         birthDate: nil
                     ),
                     PlayerDTO(
                         id: match.player2Id,
                         name: match.player2Name,
                         nationality: match.player2Country,
-                        tour: normalizeTour(tour),
+                        tour: matchTour,
                         birthDate: nil
                     )
                 ]
@@ -276,11 +294,16 @@ struct APITennisProvider {
             "method": method
         ]
         extraQuery.forEach { query[$0.key] = $0.value }
+        // API Tennis defaults to another timezone when omitted. Dates are
+        // parsed using TennisAPIConfiguration.timeZone, including live REST.
+        if method == "get_fixtures" || method == "get_livescore" {
+            query["timezone"] = TennisAPIConfiguration.timeZone
+        }
 
         var lastRetryableError: Error?
         for attempt in 0..<3 {
             do {
-                return try await client.get(query: query, rejectStaleRanking: method == "get_standings", as: Response.self)
+                return try await client.get(query: query, rejectStaleRanking: method == "get_standings" || method == "get_draw", as: Response.self)
             } catch let error as APIHTTPError where error.shouldRetry {
                 lastRetryableError = error
                 if attempt < 2 {
@@ -324,6 +347,7 @@ struct APITennisProvider {
             date: parseDate(dateString: match.eventDate, timeString: match.eventTime) ?? .distantPast,
             tournamentId: match.tournamentKey?.value,
             tournamentName: match.tournamentName,
+            tour: providerSinglesTour(match.eventTypeType),
             player1Id: firstPlayerID,
             player2Id: secondPlayerID,
             player1Name: match.eventFirstPlayer,

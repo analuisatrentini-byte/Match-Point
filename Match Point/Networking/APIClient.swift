@@ -137,7 +137,7 @@ struct APIClient {
 
         if rejectStaleRanking,
            http.value(forHTTPHeaderField: "x-match-point-cache")?.uppercased() == "STALE" {
-            throw APIError(message: "Rankings desatualizados. Os últimos dados salvos serão preservados.")
+            throw APIError(message: "Dados desatualizados. Os últimos dados salvos serão preservados.")
         }
 
         let decoder = JSONDecoder()

@@ -85,3 +85,19 @@ test('full-size response with missing top-100 position is rejected, ties are acc
   const tied = rows.map(r => r.place === 15 ? {...r, place: 14, points: rows[13].points} : r);
   assert.equal(validateStandings(payload(tied), 'ATP', 140, 100).rows.length, 140);
 });
+
+test('ranking validation catches point inversions and unequal ties beyond the top 100', () => {
+  const rows = Array.from({length: 150}, (_, i) => ({
+    player_key: String(i + 1), player: 'Synthetic ' + (i + 1),
+    place: i + 1, points: String(1000 - i), league: 'WTA'
+  }));
+  const payload = result => ({success: 1, result});
+  assert.equal(validateStandings(payload(rows), 'WTA', 150, 100).rows.length, 150);
+  const inversion = rows.map((r,i) => i === 125 ? {...r, points: '9999'} : r);
+  assert.throws(() => validateStandings(payload(inversion), 'WTA', 150, 100), /Points increase/);
+  const tied = rows.map((r,i) => i === 125 ? {...r, place: 125} : r);
+  assert.throws(() => validateStandings(payload(tied), 'WTA', 150, 100), /Inconsistent tied/);
+  for (const points of ['1e3', '0x10', '10.0', '10.5']) {
+    assert.throws(() => validateStandings(payload([{...rows[0], points}]), 'WTA'), /Invalid standings row/);
+  }
+});

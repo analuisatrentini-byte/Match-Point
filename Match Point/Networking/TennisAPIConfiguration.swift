@@ -126,21 +126,29 @@ enum TennisAPIConfiguration {
     }
 
     static var backendProxyBaseURL: URL? {
-        urlFromKeychainOrEnvironment(
+        #if MATCH_TIME_AUDIT_STAGING
+        return staticURL("https://match-time-ranking-staging.onrender.com/tennis")
+        #else
+        return urlFromKeychainOrEnvironment(
             account: backendProxyURLStorage,
             environmentKey: "MATCH_POINT_BACKEND_PROXY_URL",
             allowedSchemes: ["https"],
             debugLocalhostSchemes: ["http"]
         ) ?? bundledBackendProxyBaseURL
+        #endif
     }
 
     static var backendWebSocketBaseURL: URL? {
-        urlFromKeychainOrEnvironment(
+        #if MATCH_TIME_AUDIT_STAGING
+        return staticURL("wss://match-time-ranking-staging.onrender.com/live")
+        #else
+        return urlFromKeychainOrEnvironment(
             account: backendWebSocketURLStorage,
             environmentKey: "MATCH_POINT_BACKEND_WEBSOCKET_URL",
             allowedSchemes: ["wss"],
             debugLocalhostSchemes: ["ws"]
         ) ?? bundledBackendWebSocketBaseURL
+        #endif
     }
 
     static func setBackendProxyURL(_ value: String) {

@@ -329,9 +329,12 @@ const server = http.createServer(async (request, response) => {
       const url = new URL(request.url, "http://localhost");
       const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
       const currentUserRecordName = optionalString(url.searchParams.get("userRecordName")) ?? "";
+      const rawSeason = url.searchParams.get("season");
+      if (rawSeason !== null && !/^\d{4}$/.test(rawSeason)) return sendJSON(response, 400, { ok: false, error: "Invalid season" });
+      const season = rawSeason === null ? null : Number(rawSeason);
       const leaderboard = await betSettlementStore.leaderboard({
         limit: Number.isInteger(limit) ? limit : 50,
-        currentUserRecordName
+        currentUserRecordName, season
       });
       return sendJSON(response, 200, { ok: true, leaderboard });
     }

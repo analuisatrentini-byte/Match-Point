@@ -231,3 +231,10 @@ Backend requirements:
 - Apply balance deltas once, server-side.
 - Store append-only audit events for registration and settlement.
 - Expose leaderboard from server-side balances, not local `UserProfile.points`.
+
+## Tournament draws (staging revision 2027-01-01)
+`GET /tennis?method=get_draw&tournament_key=...&tournament_season=YYYY&include_qualification=1`
+requires a numeric provider tournament key and explicit edition year. Supported sources are
+`draw_feed` and `reconstructed_from_results`; invalid/mismatched editions are not cached.
+Unfilled slots remain unknown; reconstructed brackets are not official entry lists.
+The API's publication and redistribution rights must be validated independently.

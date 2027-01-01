@@ -131,6 +131,10 @@ final class CloudSocialBackend: ObservableObject {
     }
 
     private static func makeContainer() -> CKContainer? {
+        #if MATCH_TIME_AUDIT_STAGING
+        // CI cannot access a customer's CloudKit container.
+        return nil
+        #else
         guard isAvailable else { return nil }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TESTING") {
@@ -143,6 +147,7 @@ final class CloudSocialBackend: ObservableObject {
             return nil
         }
         return CKContainer(identifier: expectedCloudKitContainerIdentifier)
+        #endif
     }
 
     init(container: CKContainer? = nil, urlSession: URLSession = .shared, isInert: Bool = false) {

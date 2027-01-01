@@ -548,6 +548,7 @@ final class DataSyncService {
         )
         var relations = loadLocalRelationMaps()
         let fallbackMatches = try await fallbackMatches()
+        guard !fallbackMatches.isEmpty else { throw originalError }
         _ = upsert(matches: fallbackMatches, relations: &relations)
         saveContext("syncTournamentFallback")
         if relations.tournamentsById.isEmpty {
@@ -576,7 +577,7 @@ final class DataSyncService {
                     id: match.player1Id,
                     name: match.player1Name,
                     nationality: match.player1Country,
-                    tour: "ATP",
+                    tour: match.tour ?? "ATP",
                     birthDate: nil
                 ),
                 in: context
@@ -589,7 +590,7 @@ final class DataSyncService {
                     id: match.player2Id,
                     name: match.player2Name,
                     nationality: match.player2Country,
-                    tour: "ATP",
+                    tour: match.tour ?? "ATP",
                     birthDate: nil
                 ),
                 in: context
@@ -607,9 +608,9 @@ final class DataSyncService {
                 city: "TBD",
                 country: "TBD",
                 surface: "Unknown",
-                tour: "ATP",
+                tour: match.tour ?? "ATP",
                 startDate: match.date,
-                endDate: match.date.addingTimeInterval(7 * 24 * 60 * 60)
+                endDate: match.date
             ),
             in: context
         )

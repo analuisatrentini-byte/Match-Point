@@ -48,19 +48,20 @@ nonisolated struct TournamentDTO: Decodable, Identifiable {
     let startDate: Date
     let endDate: Date
 
-    init(from apiModel: APITournament) {
+    // A tournament catalog without edition dates is not a calendar.
+    // Do not make every undated tournament start today for seven days.
+    init?(from apiModel: APITournament) {
+        let start = Self.parseDate(apiModel.tournamentDateStart)
+        let end = Self.parseDate(apiModel.tournamentDateEnd)
+        guard start != .distantPast, end != .distantPast, end >= start else { return nil }
         id = apiModel.tournamentKey.value
         name = apiModel.tournamentName
         city = apiModel.tournamentLocation ?? "TBD"
         country = apiModel.countryName ?? "TBD"
         surface = apiModel.tournamentSurface ?? "Unknown"
         tour = Self.tour(from: apiModel.eventTypeType ?? apiModel.tournamentType)
-        let fallbackStart = Date()
-        startDate = Self.parseDate(apiModel.tournamentDateStart, fallback: fallbackStart)
-        endDate = Self.parseDate(
-            apiModel.tournamentDateEnd,
-            fallback: Calendar.current.date(byAdding: .day, value: 7, to: startDate) ?? startDate
-        )
+        startDate = start
+        endDate = end
     }
 
     init(
@@ -121,6 +122,7 @@ struct MatchDTO: Identifiable {
     let date: Date
     let tournamentId: String?
     let tournamentName: String?
+    let tour: String?
     let player1Id: String
     let player2Id: String
     let player1Name: String
@@ -143,6 +145,7 @@ struct MatchDTO: Identifiable {
         date: Date,
         tournamentId: String?,
         tournamentName: String? = nil,
+        tour: String? = nil,
         player1Id: String,
         player2Id: String,
         player1Name: String,
@@ -164,6 +167,7 @@ struct MatchDTO: Identifiable {
         self.date = date
         self.tournamentId = tournamentId
         self.tournamentName = tournamentName
+        self.tour = tour
         self.player1Id = player1Id
         self.player2Id = player2Id
         self.player1Name = player1Name
@@ -279,7 +283,7 @@ nonisolated struct APITournament: Decodable {
         case tournamentName
         case tournamentLocation
         case countryName
-        case tournamentSurface = "tournament_sourface"
+        case tournamentSurface = "tournamentSourface"
         case tournamentType
         case eventTypeType
         case tournamentDateStart
@@ -307,6 +311,7 @@ nonisolated struct APILiveMatch: Decodable {
     let eventKey: APIString
     let tournamentKey: APIString?
     let tournamentName: String?
+    let eventTypeType: String?
     let eventDate: String?
     let eventTime: String?
     let eventFirstPlayer: String
@@ -342,6 +347,7 @@ nonisolated struct APILiveMatch: Decodable {
         case eventKey
         case tournamentKey
         case tournamentName
+        case eventTypeType
         case eventDate
         case eventTime
         case eventFirstPlayer
@@ -384,6 +390,7 @@ nonisolated struct APIFixture: Decodable {
     let eventKey: APIString
     let tournamentKey: APIString?
     let tournamentName: String?
+    let eventTypeType: String?
     let eventDate: String?
     let eventTime: String?
     let eventFirstPlayer: String?
@@ -423,6 +430,7 @@ nonisolated struct APIFixture: Decodable {
         case eventKey
         case tournamentKey
         case tournamentName
+        case eventTypeType
         case eventDate
         case eventTime
         case eventFirstPlayer
@@ -632,4 +640,49 @@ nonisolated struct APIPlayerStat: Decodable {
     let season: String?
     let type: String?
     let value: String?
+}
+
+// The API supplies event_type_type for fixtures/livescore. Never label an
+// unknown, mixed, junior or doubles-pair identity as a requested singles tour.
+nonisolated func providerSinglesTour(_ eventType: String?) -> String? {
+    let value = (eventType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if value == "atp singles" || value == "challenger men singles" || value == "itf men singles" { return "ATP" }
+    if value == "wta singles" || value == "challenger women singles" || value == "itf women singles" { return "WTA" }
+    return nil
+}
+
+/// A draw from the provider is distinct from a bracket inferred from fixtures.
+/// The provider supplies future slots as nil; do not manufacture players.
+nonisolated struct ProviderTournamentDraw: Decodable {
+    struct Edition: Decodable {
+        let tournamentKey: APIString
+        let tournamentName: String?
+        let tournamentSeason: APIString
+    }
+    struct Bracket: Decodable {
+        let stage: String
+        let qualification: Bool
+        let rounds: [Round]
+    }
+    struct Round: Decodable {
+        let roundName: String
+        let matches: [Slot]
+    }
+    struct Slot: Decodable {
+        let drawKey: APIString?
+        let matchKey: APIString?
+        let status: String?
+        let firstPlayer: Participant?
+        let secondPlayer: Participant?
+    }
+    struct Participant: Decodable {
+        let playerKey: APIString?
+        let name: String?
+        let seed: APIString?
+    }
+    let tournament: Edition
+    let source: String
+    let brackets: [Bracket]
+
+    var isPublishedDraw: Bool { source == "draw_feed" }
 }

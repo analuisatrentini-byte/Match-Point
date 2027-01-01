@@ -73,10 +73,11 @@ enum RankingProjectionEngine {
     }
 
     private static func projectedRank(for player: Player, projectedPoints: Int, rankings: [RankingEntry], currentRank: Int) -> Int {
-        let sorted = rankings.sorted { lhs, rhs in
+        let sorted = rankings.filter { $0.tour == player.tour }.sorted { lhs, rhs in
             let lhsPoints = lhs.player?.id == player.id ? projectedPoints : lhs.points
             let rhsPoints = rhs.player?.id == player.id ? projectedPoints : rhs.points
-            return lhsPoints > rhsPoints
+            if lhsPoints != rhsPoints { return lhsPoints > rhsPoints }
+            return lhs.rank < rhs.rank
         }
         // Player may be absent from the snapshot we received (e.g. WTA ranking
         // missing a wildcard entry). Falling back to position 0 would falsely
@@ -89,7 +90,7 @@ enum RankingProjectionEngine {
 
     private static func rankingProjectionConfidence(for match: TennisMatch) -> String {
         if tournamentCategory(for: match).isOfficialTable {
-            return "Projeção por tabela ATP/WTA — estimativa local, não oficial"
+            return "Projeção por tabela ATP/WTA — estimativa local, não oficial; sem expiração/substituição de pontos"
         }
         return "Estimativa local sem pontos defendidos oficiais"
     }
@@ -124,18 +125,26 @@ enum RankingProjectionEngine {
             return nil
         }
 
-        let basePoints = entry.livePoints ?? entry.currentPoints
-        let projectedPoints = max(0, basePoints - entry.defendingPoints + earnedPoints)
+        // Round points are cumulative award totals, not additional credits.
+        // Live points already reflect earned/expired points; subtracting the
+        // defended amount again or adding the full award would double-count.
+        // With no live total, we cannot establish the replacement calculation.
+        guard let basePoints = entry.livePoints,
+              let currentRank = entry.liveRank,
+              basePoints >= 0, entry.earnedPoints >= 0,
+              entry.defendingPoints >= 0, earnedPoints >= entry.earnedPoints,
+              snapshot.entries.filter({ $0.tourRaw == entry.tourRaw }).allSatisfy({ $0.livePoints != nil })
+        else { return nil }
+        let net = earnedPoints - entry.earnedPoints
+        let projectedPoints = basePoints + net
         let projectedRank = snapshot.projectedRank(for: entry, projectedPoints: projectedPoints)
-        let currentRank = entry.liveRank ?? entry.currentRank
-        let net = earnedPoints - entry.defendingPoints
         let movement = projectedRank < currentRank
             ? "sobe de #\(currentRank) para #\(projectedRank)"
             : "fica projetado em #\(projectedRank)"
         let netText = net >= 0 ? "+\(net)" : "\(net)"
         let raceText = entry.raceRank.map { " Race: #\($0)." } ?? ""
 
-        return "Projeção oficial \(snapshot.source): se vencer, \(player.name) \(movement) com \(projectedPoints) pts live (\(netText) líquidos; defende \(entry.defendingPoints), ganha \(earnedPoints)).\(raceText)"
+        return "Estimativa não oficial baseada em \(snapshot.source): se vencer, \(player.name) \(movement) com \(projectedPoints) pts (\(netText) adicionais; defende \(entry.defendingPoints), prêmio total \(earnedPoints)).\(raceText)"
     }
 
     private static func rankingPoints(for match: TennisMatch) -> (winnerPoints: Int, reachedRoundPoints: Int) {
@@ -285,6 +294,9 @@ extension RankingProjectionEngine {
             )
         }
 
+        // Tournament round awards are totals. Count the highest award per
+        // player/tournament once, rather than adding semifinal + final.
+        var bestAwards: [UUID: [String: Int]] = [:]
         for assumption in assumptions {
             let category = tournamentCategory(
                 name: assumption.tournamentName,
@@ -292,9 +304,13 @@ extension RankingProjectionEngine {
                 isMajor: assumption.tournamentIsMajor
             )
             let award = pointsForRound(assumption.round, category: category)
-            if var entry = working[assumption.winnerID] {
-                entry.projectedPoints += award
+            let tournamentKey = assumption.tournamentExternalKey ?? assumption.tournamentName
+            let key = tournamentKey.lowercased()
+            let old = bestAwards[assumption.winnerID, default: [:]][key] ?? 0
+            if var entry = working[assumption.winnerID], award > old {
+                entry.projectedPoints += award - old
                 working[assumption.winnerID] = entry
+                bestAwards[assumption.winnerID, default: [:]][key] = award
             }
         }
 
@@ -351,7 +367,7 @@ nonisolated struct OfficialRankingProjectionSnapshot: Codable, Equatable {
         let earnedPoints: Int
 
         var comparablePoints: Int {
-            livePoints ?? max(0, currentPoints - defendingPoints + earnedPoints)
+            livePoints ?? currentPoints
         }
     }
 
@@ -376,12 +392,13 @@ nonisolated struct OfficialRankingProjectionSnapshot: Codable, Equatable {
     let tournament: TournamentContext?
 
     func entry(for player: Player) -> Entry? {
+        let tourEntries = entries.filter { $0.tourRaw.uppercased() == player.tour.rawValue }
         if let externalKey = player.externalKey, !externalKey.isEmpty {
-            return entries.first { $0.playerExternalKey == externalKey }
+            return tourEntries.first { $0.playerExternalKey == externalKey }
         }
-        return entries.first { entry in
-            entry.playerName.localizedCaseInsensitiveCompare(player.name) == .orderedSame
-        }
+        // Name-only identity can be ambiguous. Do not attribute official
+        // point totals to a local stub without a mapped provider key.
+        return nil
     }
 
     @MainActor
@@ -410,7 +427,7 @@ nonisolated struct OfficialRankingProjectionSnapshot: Codable, Equatable {
     }
 
     func projectedRank(for entry: Entry, projectedPoints: Int) -> Int {
-        let sorted = entries.sorted { lhs, rhs in
+        let sorted = entries.filter { $0.tourRaw == entry.tourRaw }.sorted { lhs, rhs in
             let lhsPoints = lhs.playerExternalKey == entry.playerExternalKey ? projectedPoints : lhs.comparablePoints
             let rhsPoints = rhs.playerExternalKey == entry.playerExternalKey ? projectedPoints : rhs.comparablePoints
             if lhsPoints != rhsPoints {

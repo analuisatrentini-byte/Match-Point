@@ -20,6 +20,7 @@ const proxyMetrics = {
 };
 
 const allowedMethods = new Set([
+  "get_draw",
   "get_events",
   "get_fixtures",
   "get_H2H",
@@ -30,7 +31,7 @@ const allowedMethods = new Set([
   "get_standings",
   "get_tournaments"
 ]);
-const catalogMethods = new Set(["get_fixtures", "get_tournaments", "get_standings"]);
+const catalogMethods = new Set(["get_draw", "get_fixtures", "get_tournaments", "get_standings"]);
 
 export const apiTennisDataPlaneContract = {
   schemaVersion: 1,
@@ -105,6 +106,17 @@ export function buildAPITennisURL(incomingURL, env = process.env) {
     throw httpError(400, "Unsupported API Tennis method");
   }
 
+  if (method === "get_draw") {
+    const query = source.searchParams;
+    const allowed = new Set(["method","tournament_key","tournament_season","include_qualification","timezone","apikey"]);
+    const fields = [...query.keys()].filter(k => k.toLowerCase() !== "apikey");
+    if (fields.some(k => !allowed.has(k)) || new Set(fields).size !== fields.length ||
+        !/^[0-9]{1,15}$/.test(query.get("tournament_key") ?? "") ||
+        !/^(19|20|21)[0-9]{2}$/.test(query.get("tournament_season") ?? "") ||
+        (query.has("include_qualification") && !/^[01]$/.test(query.get("include_qualification")))) {
+      throw httpError(400, "Draw requires a unique tournament key and explicit season");
+    }
+  }
   const key = apiKey(env);
   if (!key) {
     throw httpError(503, "API_TENNIS_KEY is not configured");
@@ -186,6 +198,13 @@ export async function handleAPITennisProxy(request, response, { env = process.en
       }
     }
 
+    if (target.searchParams.get("method") === "get_draw" && issue) {
+      response.writeHead(issue === "429" ? 429 : 502, {
+        "content-type": "application/json", "cache-control": "no-store", ...issueHeaders
+      });
+      response.end(JSON.stringify({ok:false,code:"draw_unavailable"}));
+      return;
+    }
     const headers = {
       "content-type": contentType,
       "cache-control": issue || (upstream.catalog && !upstream.ok) ? "no-store" : cacheControlFor(target, env, emptyFixtures),
@@ -217,7 +236,7 @@ export async function handleAPITennisProxy(request, response, { env = process.en
 // API Tennis may encode an error inside a successful HTTP response. Inspect
 // the envelope once per shared request, retaining the original response bytes.
 // Only fixed labels can reach the headers and logs, never a provider message.
-export function classifyCatalogResponse(method, status, body) {
+export function classifyCatalogResponse(method, status, body, target = null) {
   if (status === 429) return "429";
   if (status === 206) return "partial";
   if (status !== 200) return status >= 200 && status < 300 ? "invalid-response" : undefined;
@@ -241,6 +260,20 @@ export function classifyCatalogResponse(method, status, body) {
         (["string", "number"].includes(typeof meta.total) && Number(meta.total) > (rows?.length ?? 0))) {
       return "partial";
     }
+  }
+  if (method === "get_draw") {
+    if (payload?.success !== 1 || !rows || typeof rows !== "object" || Array.isArray(rows) ||
+        !["draw_feed","reconstructed_from_results"].includes(rows.source) ||
+        !rows.tournament || !String(rows.tournament.tournament_key ?? "").trim() ||
+        !String(rows.tournament.tournament_season ?? "").trim() ||
+        !Array.isArray(rows.brackets) || !rows.brackets.length) return "invalid-response";
+    if (target && (String(rows.tournament.tournament_key) !== target.searchParams.get("tournament_key") ||
+        String(rows.tournament.tournament_season) !== target.searchParams.get("tournament_season"))) return "invalid-response";
+    if (!rows.brackets.every(b => typeof b?.stage === "string" &&
+        typeof b.qualification === "boolean" && Array.isArray(b.rounds) &&
+        b.rounds.every(r => typeof r?.round_name === "string" && Array.isArray(r.matches) &&
+          r.matches.every(m => m && typeof m === "object" && !Array.isArray(m))))) return "invalid-response";
+    return undefined;
   }
   // A season without fixtures can return just {"success":1}. Rankings and
   // tournaments do not use this representation and must have actual rows.
@@ -280,7 +313,7 @@ async function fetchSharedUpstream(target, key, env, fetchImpl) {
       return { status: response.status, ok: response.ok,
         contentType: response.headers.get("content-type") ?? "application/json; charset=utf-8",
         catalog,
-        classification: catalog ? classifyCatalogResponse(method, response.status, body) : undefined,
+        classification: catalog ? classifyCatalogResponse(method, response.status, body, target) : undefined,
         retryAfter: catalog ? safeRetryAfter(retryAfter) : retryAfter,
         body };
     } finally {
@@ -439,6 +472,9 @@ export function apiTennisCacheTTL(target, env = process.env, now = new Date()) {
     case "get_livescore":
     case "get_live_odds":
       return Number(env.API_TENNIS_LIVE_CACHE_TTL_MS ?? 5_000);
+    case "get_draw":
+      // Brackets update when matches complete, with cache deduplication.
+      return Number(env.API_TENNIS_DRAW_CACHE_TTL_MS ?? 60_000);
     case "get_fixtures":
       // A five-minute fixture cache can hide the final result after the match
       // disappears from get_livescore. Only recent dates need the shorter TTL.

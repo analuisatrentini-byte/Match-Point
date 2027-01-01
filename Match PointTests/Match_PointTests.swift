@@ -2262,7 +2262,7 @@ struct Match_PointTests {
     }
 
     @MainActor
-    @Test func officialRankingProjectionUsesDefendingPointsAndLiveRankingSnapshot() {
+    @Test func rankingProjectionDoesNotDoubleCountAlreadyEarnedOrDefendedPoints() {
         let tournament = Tournament(
             externalKey: "wimbledon",
             name: "Wimbledon",
@@ -2322,9 +2322,10 @@ struct Match_PointTests {
             officialSnapshot: snapshot
         )
 
-        #expect(text?.contains("Projeção oficial ATP live rankings") == true)
-        #expect(text?.contains("sobe de #5 para #3") == true)
-        #expect(text?.contains("defende 400, ganha 2000") == true)
+        #expect(text?.contains("Estimativa não oficial baseada em ATP live rankings") == true)
+        #expect(text?.contains("sobe de #5 para #4") == true)
+        #expect(text?.contains("6200 pts") == true)
+        #expect(text?.contains("+700 adicionais; defende 400, prêmio total 2000") == true)
         #expect(text?.contains("Race: #4") == true)
     }
 
@@ -3194,10 +3195,10 @@ struct Match_PointTests {
         #expect(sinnerProjection?.rankDelta == -1)
     }
 
-    /// Compounding SF + Final wins on a Masters 1000 should credit both awards
-    /// (finalist 650 + winner 1000 = 1650) to the same player.
+    /// A final award already includes the earlier round; credit the maximum
+    /// cumulative award (1000), not finalist 650 + winner 1000.
     @MainActor
-    @Test func scenarioProjectionCompoundsMultipleRoundsForSamePlayer() throws {
+    @Test func scenarioProjectionDoesNotDoubleCountMultipleRoundsForSamePlayer() throws {
         let container = try makeContainer()
         let context = ModelContext(container)
 
@@ -3241,8 +3242,8 @@ struct Match_PointTests {
         )
 
         let zverevProjection = projections.first(where: { $0.id == zverev.id })
-        #expect(zverevProjection?.pointsDelta == 1_650)
-        #expect(zverevProjection?.projectedPoints == 7_650)
+        #expect(zverevProjection?.pointsDelta == 1_000)
+        #expect(zverevProjection?.projectedPoints == 7_000)
     }
 
     /// Applying no assumptions must return no projections — the sheet's empty
@@ -4626,5 +4627,35 @@ private extension URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
         return URLSession(configuration: configuration)
+    }
+}
+
+
+// Synthetic contract tests: these do not establish provider coverage.
+@MainActor
+struct ProviderIntegrityAuditTests {
+    @Test func undatedTournamentCatalogDoesNotInventCalendarDates() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let undated = Data("""
+        {"tournament_key":"audit","tournament_name":"Synthetic Open","event_type_type":"Wta Singles","tournament_sourface":"Hard"}
+        """.utf8)
+        let row = try decoder.decode(APITournament.self, from: undated)
+        #expect(TournamentDTO(from: row) == nil)
+        let dated = Data("""
+        {"tournament_key":"audit","tournament_name":"Synthetic Open","event_type_type":"Wta Singles","tournament_sourface":"Hard","tournament_date_start":"2027-01-03","tournament_date_end":"2027-01-10"}
+        """.utf8)
+        let verified = try #require(TournamentDTO(from: decoder.decode(APITournament.self, from: dated)))
+        #expect(verified.surface == "Hard")
+        #expect(verified.tour == "WTA")
+        #expect(verified.endDate > verified.startDate)
+    }
+
+    @Test func liveSinglesTourUsesProviderTypeNotRequestedTour() {
+        #expect(providerSinglesTour("Wta Singles") == "WTA")
+        #expect(providerSinglesTour("Atp Singles") == "ATP")
+        #expect(providerSinglesTour("Wta Doubles") == nil)
+        #expect(providerSinglesTour("Teams Mix") == nil)
+        #expect(providerSinglesTour(nil) == nil)
     }
 }

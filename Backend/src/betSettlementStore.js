@@ -7,20 +7,40 @@ const defaultStorePath = new URL("../data/bet-settlements.json", import.meta.url
 export class BetSettlementStore {
   constructor(storePath = process.env.BET_SETTLEMENT_STORE ?? defaultStorePath) {
     this.storePath = storePath instanceof URL ? fileURLToPath(storePath) : storePath;
+    this.pendingWrite = Promise.resolve();
   }
 
-  async register(payload) {
+  // Serialize read/modify/write within this process. This file-backed store
+  // is not a shared multi-instance database and must not be scaled as one.
+  withWrite(operation) {
+    const task = this.pendingWrite.then(operation);
+    this.pendingWrite = task.catch(() => {});
+    return task;
+  }
+
+  register(payload) { return this.withWrite(() => this.registerLocked(payload)); }
+
+  async registerLocked(payload) {
+    validateKey(payload.betID);
+    validateKey(payload.userRecordName);
+    if (![payload.stake, payload.payout].every(v => Number.isSafeInteger(v) && v >= 0)) throw badRequest("Invalid stake or payout");
     const database = await this.readDatabase();
     const now = new Date().toISOString();
-    const existing = database.bets[payload.betID] ?? {};
+    const existing = database.bets[payload.betID];
+    if (existing) {
+      // A client cannot mutate an established bet, even before settlement.
+      for (const field of ["userRecordName", "matchKey", "selection", "kind", "stake", "payout", "integrityHash"]) {
+        if (existing[field] !== payload[field]) throw conflict("Registered bet cannot be changed");
+      }
+      return existing; // Stable first-seen time, audit and identity on retry.
+    }
     this.upsertProfile(database, payload, now);
 
     database.bets[payload.betID] = {
-      ...existing,
       ...payload,
-      status: existing.status ?? "pending",
-      balanceApplied: Boolean(existing.balanceApplied),
-      firstSeenAt: existing.firstSeenAt ?? now,
+      status: "pending",
+      balanceApplied: false,
+      firstSeenAt: now,
       lastSeenAt: now
     };
 
@@ -37,7 +57,10 @@ export class BetSettlementStore {
     return database.bets[payload.betID];
   }
 
-  async syncProfile(payload) {
+  syncProfile(payload) { return this.withWrite(() => this.syncProfileLocked(payload)); }
+
+  async syncProfileLocked(payload) {
+    validateKey(payload.userRecordName);
     const database = await this.readDatabase();
     const now = new Date().toISOString();
     this.upsertProfile(database, payload, now);
@@ -53,7 +76,11 @@ export class BetSettlementStore {
     return database.profiles[payload.userRecordName];
   }
 
-  async settle(payload) {
+  settle(payload) { return this.withWrite(() => this.settleLocked(payload)); }
+
+  async settleLocked(payload) {
+    validateKey(payload.betID);
+    if (!["won", "lost", "void"].includes(payload.status)) throw badRequest("Invalid settlement status");
     const database = await this.readDatabase();
     const now = new Date().toISOString();
     const existing = database.bets[payload.betID];
@@ -64,6 +91,13 @@ export class BetSettlementStore {
       throw badRequest("Bet integrity hash mismatch");
     }
 
+    if (["won", "lost", "void"].includes(existing.status)) {
+      if (existing.status !== payload.status) throw conflict("Bet already settled");
+      return existing; // Replay must not issue a new settlement ID or credit.
+    }
+    if (Object.values(database.bets).some(b => b.betID !== payload.betID && b.serverSettlementID && b.serverSettlementID === payload.serverSettlementID)) {
+      throw conflict("Settlement ID already used");
+    }
     database.bets[payload.betID] = {
       ...existing,
       status: payload.status,
@@ -95,7 +129,8 @@ export class BetSettlementStore {
     };
   }
 
-  async leaderboard({ limit = 50, currentUserRecordName = "" } = {}) {
+  async leaderboard({ limit = 50, currentUserRecordName = "", season = null } = {}) {
+    if (season !== null && (!Number.isInteger(season) || season < 1900 || season > 2200)) throw badRequest("Invalid season");
     const database = await this.readDatabase();
     const entries = new Map();
 
@@ -105,6 +140,9 @@ export class BetSettlementStore {
 
     const settledBets = Object.values(database.bets)
       .filter((bet) => ["won", "lost", "void"].includes(bet.status))
+      // Server first-seen timestamp is not editable by a client. Legacy rows
+      // lacking it cannot be confidently assigned to a season.
+      .filter(bet => season === null || (bet.firstSeenAt && new Date(bet.firstSeenAt).getUTCFullYear() === season))
       .sort((lhs, rhs) => String(lhs.settledAt ?? lhs.createdAt ?? "").localeCompare(String(rhs.settledAt ?? rhs.createdAt ?? "")));
 
     for (const bet of settledBets) {
@@ -138,6 +176,7 @@ export class BetSettlementStore {
         || rhs.wins - lhs.wins
         || lhs.losses - rhs.losses
         || lhs.displayName.localeCompare(rhs.displayName)
+        || lhs.userRecordName.localeCompare(rhs.userRecordName)
       ))
       .slice(0, Math.min(Math.max(limit, 1), 100));
   }
@@ -148,7 +187,7 @@ export class BetSettlementStore {
       return normalizeDatabase(JSON.parse(raw));
     } catch (error) {
       if (error.code === "ENOENT") {
-        return { bets: {}, profiles: {}, audit: [] };
+        return normalizeDatabase({});
       }
       throw error;
     }
@@ -191,8 +230,8 @@ export class BetSettlementStore {
 
 function normalizeDatabase(database) {
   return {
-    bets: database?.bets && typeof database.bets === "object" ? database.bets : {},
-    profiles: database?.profiles && typeof database.profiles === "object" ? database.profiles : {},
+    bets: Object.assign(Object.create(null), database?.bets && typeof database.bets === "object" ? database.bets : {}),
+    profiles: Object.assign(Object.create(null), database?.profiles && typeof database.profiles === "object" ? database.profiles : {}),
     audit: Array.isArray(database?.audit) ? database.audit : []
   };
 }
@@ -207,5 +246,16 @@ function latestISOString(...values) {
 function badRequest(message) {
   const error = new Error(message);
   error.statusCode = 400;
+  return error;
+}
+
+function validateKey(value) {
+  if (typeof value !== "string" || !value.trim() || value.length > 256 ||
+      ["__proto__", "constructor", "prototype"].includes(value)) throw badRequest("Invalid record key");
+}
+
+function conflict(message) {
+  const error = new Error(message);
+  error.statusCode = 409;
   return error;
 }

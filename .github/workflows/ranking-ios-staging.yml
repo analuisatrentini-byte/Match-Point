@@ -1,9 +1,8 @@
-name: Ranking iOS staging
+name: iOS full staging audit
 on:
   push:
     branches:
       - test/ranking-sync-staging-2027
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -11,39 +10,79 @@ concurrency:
   cancel-in-progress: false
 jobs:
   simulator:
-    if: github.ref == 'refs/heads/test/ranking-sync-staging-2027'
+    # No manual dispatch and no default-branch execution. The audit build
+    # is explicitly compiled to use the staging backend, not production.
+    if: github.ref == 'refs/heads/test/ranking-sync-staging-2027' && github.event_name == 'push'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Select installed iOS simulator
+      - name: Inventory storage, targets and installed runtimes
         run: |
+          set -e
           xcodebuild -version
-          xcrun simctl list devices available -j > /tmp/ranking-devices.json
+          df -h "$RUNNER_TEMP"
+          xcodebuild -project "Match Point.xcodeproj" -list -json
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/audit-devices.json"
           python3 - <<'PY'
           import json, os
-          devices = json.load(open('/tmp/ranking-devices.json'))['devices']
+          root = os.environ['RUNNER_TEMP']
+          devices = json.load(open(os.path.join(root, 'audit-devices.json')))['devices']
           models = [(runtime, d) for runtime, rows in devices.items() if '.iOS-' in runtime for d in rows if d['isAvailable'] and d['name'].startswith('iPhone')]
           if not models: raise SystemExit('No iPhone simulator runtime available')
           runtime, device = sorted(models, key=lambda x: (x[0], 'iPhone 17' in x[1]['name']), reverse=True)[0]
           print(runtime, device['name'])
-          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('RANKING_SIMULATOR=' + device['udid'] + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('AUDIT_SIMULATOR=' + device['udid'] + '\n')
           PY
-      - name: Run ranking integration on iOS simulator against staging only
+      - name: Build app and embedded widget extension
+        run: |
+          set -o pipefail
+          xcodebuild build -project "Match Point.xcodeproj" -scheme "Ranking Staging" \
+            -destination "platform=iOS Simulator,id=$AUDIT_SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/match-time-audit-derived" \
+            CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MATCH_TIME_AUDIT_STAGING' \
+            2>&1 | tee "$RUNNER_TEMP/match-time-build.log"
+      - name: Execute complete iOS unit and interface test plan
         run: |
           set -o pipefail
           xcodebuild test -project "Match Point.xcodeproj" -scheme "Ranking Staging" \
-            -destination "platform=iOS Simulator,id=$RANKING_SIMULATOR" \
+            -destination "platform=iOS Simulator,id=$AUDIT_SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/match-time-audit-derived" \
             -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-            -only-testing:"Match PointTests/RankingStagingTests" \
-            -resultBundlePath "$RUNNER_TEMP/ranking-staging.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/ranking-ios.log"
-          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ranking-staging.xcresult" --format json > "$RUNNER_TEMP/ranking-summary.json"
+            -resultBundlePath "$RUNNER_TEMP/match-time-audit.xcresult" \
+            CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MATCH_TIME_AUDIT_STAGING' \
+            2>&1 | tee "$RUNNER_TEMP/match-time-tests.log"
+      - name: Report executed, failed and skipped tests
+        if: always()
+        run: |
+          df -h "$RUNNER_TEMP"
+          if test ! -d "$RUNNER_TEMP/match-time-audit.xcresult"; then
+            echo "::error::No test result bundle; test execution not established"
+            exit 1
+          fi
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/match-time-audit.xcresult" --format json > "$RUNNER_TEMP/match-time-audit-summary.json"
+          cat "$RUNNER_TEMP/match-time-audit-summary.json"
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/match-time-audit.xcresult" --format json > "$RUNNER_TEMP/match-time-audit-tests.json"
           python3 - <<'PY'
           import json, os
-          summary = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'ranking-summary.json')))
-          print(json.dumps(summary, indent=2))
+          p = os.environ['RUNNER_TEMP']
+          summary = json.load(open(os.path.join(p, 'match-time-audit-summary.json')))
           if summary.get('passedTests', 0) < 1 or summary.get('failedTests', 0):
-              raise SystemExit('No successful executed staging integration test')
+              raise SystemExit('Test execution missing or failed')
+          if summary.get('skippedTests', 0):
+              print('::warning::Skipped tests are NOT validated; inspect result bundle')
+          # The full plan must actually include UI and unit test targets.
+          detail = json.load(open(os.path.join(p, 'match-time-audit-tests.json')))
+          nodes = detail.get('testNodes', [])
+          def all_nodes(items):
+              for item in items:
+                  yield item
+                  yield from all_nodes(item.get('children', []))
+          targets = [str(n.get('name','')) for n in all_nodes(nodes)]
+          if not any('Match PointUITests' in n for n in targets):
+              raise SystemExit('No UI target found in test results')
+          if not any('Match PointTests' in n for n in targets):
+              raise SystemExit('No unit target found in test results')
           PY
