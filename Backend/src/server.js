@@ -170,7 +170,12 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && requestURL.pathname === "/tennis") {
       if (process.env.RANKING_SNAPSHOTS_ENABLED === "true" && requestURL.searchParams.get("method") === "get_standings") {
         const tour = (requestURL.searchParams.get("event_type") ?? "ATP").toUpperCase();
-        if (!postgresPool || !["ATP", "WTA"].includes(tour)) return sendJSON(response, 503, { ok: false, error: "Ranking snapshot unavailable" });
+        const unsupportedParam = [...requestURL.searchParams.keys()].some(key => !["method", "event_type", "apikey"].includes(key.toLowerCase()));
+        if (!["ATP", "WTA"].includes(tour) || unsupportedParam ||
+            requestURL.searchParams.getAll("event_type").length > 1 || requestURL.searchParams.getAll("method").length > 1) {
+          return sendJSON(response, 400, { ok: false, code: "ranking_modality_unavailable", error: "Only ATP and WTA singles snapshots are supported" });
+        }
+        if (!postgresPool) return sendJSON(response, 503, { ok: false, error: "Ranking snapshot unavailable" });
         const result = await postgresPool.query('SELECT snapshot, version, last_success_at, last_error FROM ranking_snapshots WHERE tour=$1 AND snapshot IS NOT NULL', [tour]);
         const row = result.rows[0];
         if (!row) {
@@ -186,11 +191,15 @@ const server = http.createServer(async (request, response) => {
         response.setHeader("x-ranking-last-success", new Date(row.last_success_at).toISOString());
         return sendJSON(response, 200, row.snapshot);
       }
-      return handleAPITennisProxy(request, response);
+      return await handleAPITennisProxy(request, response);
     }
 
-    if (request.method === "GET" && new URL(request.url, "http://localhost").pathname === "/rankings/live-projection") {
-      return handleOfficialRankingProjection(request, response);
+    if (request.method === "GET" && requestURL.pathname === "/rankings/live-projection") {
+      if (!officialRankingReadiness().readyForOfficialProjection) {
+        response.setHeader("cache-control", "no-store");
+        return sendJSON(response, 503, { ok: false, code: "official_projection_unavailable" });
+      }
+      return await handleOfficialRankingProjection(request, response);
     }
 
     if (request.method === "POST" && request.url === "/auth/apple") {
