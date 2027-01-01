@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { rankingCoverage, rankingHistory } from '../src/rankingHistory.js';
 import { handleRankingSyncRequest } from '../src/rankingSyncEndpoint.js';
 import { rankingSnapshotIsStale, syncAllRankingsWithLock } from '../src/rankingSync.js';
 
@@ -26,7 +27,8 @@ test('isolated PostgreSQL engine: atomic publication, independent tours, stale f
     };
     let mode = 'initial';
     let providerCalls = 0;
-    const sync = ({pool}) => syncAllRankingsWithLock({ pool, env, sleep: async () => {}, jitter: () => 0,
+    let observation = new Date('2026-12-31T23:59:00Z');
+    const sync = ({pool}) => syncAllRankingsWithLock({ pool, env, now: () => observation, sleep: async () => {}, jitter: () => 0,
       fetchImpl: async url => {
         providerCalls++;
         const tour = url.searchParams.get('event_type');
@@ -47,7 +49,9 @@ test('isolated PostgreSQL engine: atomic publication, independent tours, stale f
     const initialWTA = await stored('WTA');
     assert.equal(initialATP.row_count, 120);
     assert.equal(initialATP.snapshot.result.length, 120);
-    assert.equal(rankingSnapshotIsStale(initialATP), false);
+    assert.equal(rankingSnapshotIsStale(initialATP, observation.getTime()), false);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM ranking_snapshot_history')).rows[0].n, 2);
+    observation = new Date('2027-01-01T00:01:00Z');
 
     mode = 'temporary';
     const before = providerCalls;
@@ -76,7 +80,23 @@ test('isolated PostgreSQL engine: atomic publication, independent tours, stale f
     const recovered = await stored('ATP');
     assert.notEqual(recovered.version, initialATP.version);
     assert.equal(recovered.last_error, null);
-    assert.equal(rankingSnapshotIsStale(recovered), false);
+    assert.equal(rankingSnapshotIsStale(recovered, observation.getTime()), false);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM ranking_snapshot_history')).rows[0].n, 4);
+    observation = new Date('2027-01-01T02:01:00Z');
+    assert.equal((await request()).status, 200);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM ranking_snapshot_history')).rows[0].n, 4);
+    const history = await rankingHistory(pool, new URLSearchParams('tour=ATP&player_key=ATP-1'));
+    assert.equal(history.status, 200);
+    assert.equal(history.body.completeOfficialHistory, false);
+    assert.equal(history.body.observations.length, 2);
+    assert.equal(history.body.observations[0].observedAt, '2026-12-31T23:59:00.000Z');
+    assert.equal(history.body.observations[1].observedAt, '2027-01-01T00:01:00.000Z');
+    assert.equal(history.body.observations[1].pointsChange, 100);
+    assert.equal(history.body.observations[1].positionChange, 0);
+    const absent = await rankingHistory(pool, new URLSearchParams('tour=ATP&player_key=not-present'));
+    assert.ok(absent.body.observations.every(row => row.rank === null && row.points === null));
+    assert.equal((await rankingHistory(pool, new URLSearchParams('tour=unknown&player_key=a'))).status, 400);
+    assert.equal(rankingCoverage(true).modalities.filter(row => row.status === 'no_validated_source').length, 10);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM ranking_snapshots')).rows[0].n, 2);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM ranking_sync_lease')).rows[0].n, 0);
   } finally {

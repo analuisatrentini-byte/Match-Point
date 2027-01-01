@@ -105,6 +105,7 @@ struct APIClient {
         path: String? = nil,
         query: [String: String] = [:],
         headers: [String: String] = [:],
+        rejectStaleRanking: Bool = false,
         as type: T.Type = T.self
     ) async throws -> T {
         let baseURL = baseURLProvider()
@@ -132,6 +133,11 @@ struct APIClient {
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let body = String(data: data, encoding: .utf8) ?? "<no body>"
             throw APIHTTPError(statusCode: (resp as? HTTPURLResponse)?.statusCode ?? -1, body: body)
+        }
+
+        if rejectStaleRanking,
+           http.value(forHTTPHeaderField: "x-match-point-cache")?.uppercased() == "STALE" {
+            throw APIError(message: "Rankings desatualizados. Os últimos dados salvos serão preservados.")
         }
 
         let decoder = JSONDecoder()

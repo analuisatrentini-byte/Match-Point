@@ -89,9 +89,9 @@ enum RankingProjectionEngine {
 
     private static func rankingProjectionConfidence(for match: TennisMatch) -> String {
         if tournamentCategory(for: match).isOfficialTable {
-            return "Projeção por tabela ATP/WTA"
+            return "Projeção por tabela ATP/WTA — estimativa local, não oficial"
         }
-        return "Projeção local sem pontos defendidos oficiais"
+        return "Estimativa local sem pontos defendidos oficiais"
     }
 
     @MainActor

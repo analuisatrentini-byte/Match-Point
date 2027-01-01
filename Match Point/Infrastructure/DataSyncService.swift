@@ -218,6 +218,29 @@ final class DataSyncService {
                   $0.tour.uppercased() == tour?.uppercased() }) else {
             throw DataSyncError.provider("O serviço retornou rankings inconsistentes.")
         }
+        let existingRankings = try context.fetch(FetchDescriptor<RankingEntry>())
+            .filter { $0.tourRaw == tour?.uppercased() }
+        let incomingKeys = Set(rankings.map(\.id))
+        let sortedRanks = rankings.sorted { $0.rank < $1.rank }
+        var expectedRank = 1
+        var index = 0
+        while rankings.count >= 100 && index < sortedRanks.count && expectedRank <= 100 {
+            let rank = sortedRanks[index].rank
+            guard rank <= expectedRank, index != 0 || rank == 1 else {
+                throw DataSyncError.provider("O serviço retornou rankings incompletos.")
+            }
+            var end = index + 1
+            while end < sortedRanks.count && sortedRanks[end].rank == rank { end += 1 }
+            expectedRank = rank + end - index
+            index = end
+        }
+        // Legacy providers/test snapshots may be smaller; never remove entries
+        // unless the list covers the top 100 and is comparable to the last set.
+        let isFullSnapshot = expectedRank > 100 && rankings.count >= 100 &&
+            rankings.count >= Int(ceil(Double(existingRankings.count) * 0.8))
+        if existingRankings.count >= 100 && !isFullSnapshot {
+            throw DataSyncError.provider("O serviço retornou rankings incompletos.")
+        }
         for r in rankings {
             if playersById[r.playerId] == nil {
                 // Standings contain real player identity even when the
@@ -235,7 +258,15 @@ final class DataSyncService {
             }
             _ = RankingEntry.upsert(from: r, playersById: playersById, in: context)
         }
-        try context.save()
+        if isFullSnapshot {
+            for entry in existingRankings where !incomingKeys.contains(entry.externalKey ?? "") {
+                context.delete(entry)
+            }
+        }
+        do { try context.save() } catch {
+            context.rollback()
+            throw error
+        }
         let storedRankings = try context.fetch(FetchDescriptor<RankingEntry>())
         services.widgetSnapshots.replaceTopRankingPlayers(storedRankings)
     }

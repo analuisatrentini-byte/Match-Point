@@ -27,3 +27,29 @@ O contrato de standings do API Tennis oferece ATP/WTA simples. Não assume live,
 Manter a programação horária existente até medir a quota contratada e atrasos do GitHub. O cache atual considera desatualizado após 3 horas ou erro, tenta recuperar sob demanda com cooldown persistente de 15 min e conserva os últimos dados. Ao comprovar a quota, ajustar a frequência e TTL conjuntamente, sem prometer dados ao vivo por meio de snapshots oficiais.
 
 O hash representa conteúdo recebido, não comprova data oficial nem cobertura; o banco retém a última versão aceita e não constitui uma série histórica de posições.
+
+## Historical observations and coverage (2027-01-01)
+
+Apply the idempotent schema addition on the intended **staging** database
+before deploying this revision. Production schema changes and promotion
+require separate authorization. Each accepted changed content version is
+archived atomically with the current snapshot. Unchanged check-ins and failed
+provider attempts do not create competing historical versions. The migration
+seeds only already-accepted snapshots at their stored change timestamps.
+
+- GET /rankings/coverage: separates the API Tennis singles feed from
+  unvalidated/live/doubles/race/points-breakdown/official-history modalities.
+- GET /rankings/history?tour=ATP&player_key=...&limit=52: up to 104
+  observed versions with rank, points and changes relative to the preceding
+  recorded observation. Missing rank/points are null, not zero.
+- Observation time is not an official publication date. The archive cannot
+  recreate periods before verified ingestion or infer an official race.
+- API Tennis documentation v2.9.5 lists get_standings event_type ATP or WTA.
+  get_events explicitly supports singles/doubles match categories; this is
+  not evidence of a doubles ranking feed. Verify any account-specific
+  endpoint, schema, entitlement and official source before adding a feed.
+- Dedicated Ranking Staging Xcode scheme and staging-only macOS workflow
+  exercise real data without provider keys. Local projection copy
+  distinguishes estimates from official data.
+- The GitHub schedule uses the default branch only; manual stage validation
+  and a passing CI run are prerequisites to any authorized main promotion.

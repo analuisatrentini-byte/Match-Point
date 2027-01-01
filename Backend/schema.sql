@@ -127,6 +127,23 @@ CREATE TABLE IF NOT EXISTS ranking_snapshots (
 
 ALTER TABLE ranking_snapshots ADD COLUMN IF NOT EXISTS last_provider_success_at TIMESTAMPTZ;
 
+-- Observed provider snapshots, not a retroactive official weekly archive.
+CREATE TABLE IF NOT EXISTS ranking_snapshot_history (
+    tour TEXT NOT NULL CHECK (tour IN ('ATP', 'WTA')),
+    observed_at TIMESTAMPTZ NOT NULL,
+    version TEXT NOT NULL,
+    snapshot JSONB NOT NULL,
+    row_count INTEGER NOT NULL CHECK (row_count > 0),
+    PRIMARY KEY (tour, observed_at)
+);
+
+-- Seed only previously accepted real snapshots, using their actual change time.
+INSERT INTO ranking_snapshot_history (tour, observed_at, version, snapshot, row_count)
+SELECT tour, last_changed_at, version, snapshot, row_count
+FROM ranking_snapshots
+WHERE snapshot IS NOT NULL AND version IS NOT NULL AND last_changed_at IS NOT NULL AND row_count > 0
+ON CONFLICT (tour, observed_at) DO NOTHING;
+
 -- Cross-instance lease for ranking synchronization. The token fences writes
 -- from an old process after a crash or after its lease expires.
 CREATE TABLE IF NOT EXISTS ranking_sync_lease (

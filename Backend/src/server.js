@@ -1,5 +1,6 @@
 import http from "node:http";
 import { handleRankingSyncRequest, rankingSyncAuthorized } from "./rankingSyncEndpoint.js";
+import { rankingCoverage, rankingHistory } from "./rankingHistory.js";
 import { rankingSnapshotIsStale, createDemandRankingRefresh } from "./rankingSync.js";
 import { DeviceTokenStore } from "./deviceTokenStore.js";
 import { DeviceRegistry } from "./subscriptions/deviceRegistry.js";
@@ -148,11 +149,23 @@ const server = http.createServer(async (request, response) => {
       console.info(JSON.stringify({ event: "ranking_sync_http", status: result.status, code: result.body.code ?? "published" }));
       return sendJSON(response, result.status, result.body);
     }
+    if (request.method === "GET" && requestURL.pathname === "/rankings/coverage") {
+      response.setHeader("cache-control", "no-store");
+      return sendJSON(response, 200, rankingCoverage(process.env.RANKING_SNAPSHOTS_ENABLED === "true" && Boolean(postgresPool)));
+    }
+    if (request.method === "GET" && requestURL.pathname === "/rankings/history") {
+      response.setHeader("cache-control", "no-store");
+      if (!postgresPool || process.env.RANKING_SNAPSHOTS_ENABLED !== "true") {
+        return sendJSON(response, 503, { ok: false, code: "history_unavailable" });
+      }
+      const result = await rankingHistory(postgresPool, requestURL.searchParams);
+      return sendJSON(response, result.status, result.body);
+    }
     if (request.method === "GET" && requestURL.pathname === "/rankings/status" && process.env.RANKING_SNAPSHOTS_ENABLED === "true") {
       if (!postgresPool) return sendJSON(response, 503, { ok: false, error: "Ranking database unavailable" });
       const result = await postgresPool.query(`SELECT tour, row_count, version, last_attempt_at, last_provider_success_at, last_success_at, last_changed_at, last_error FROM ranking_snapshots ORDER BY tour`);
       response.setHeader("cache-control", "no-store");
-      return sendJSON(response, 200, { ok: true, rankings: result.rows, officialPublicationDateAvailable: false });
+      return sendJSON(response, 200, { ok: true, rankings: result.rows.map(row => ({ ...row, stale: rankingSnapshotIsStale(row) })), officialPublicationDateAvailable: false });
     }
     if (request.method === "GET" && requestURL.pathname === "/tennis") {
       if (process.env.RANKING_SNAPSHOTS_ENABLED === "true" && requestURL.searchParams.get("method") === "get_standings") {

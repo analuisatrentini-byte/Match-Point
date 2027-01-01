@@ -280,7 +280,7 @@ struct APITennisProvider {
         var lastRetryableError: Error?
         for attempt in 0..<3 {
             do {
-                return try await client.get(query: query, as: Response.self)
+                return try await client.get(query: query, rejectStaleRanking: method == "get_standings", as: Response.self)
             } catch let error as APIHTTPError where error.shouldRetry {
                 lastRetryableError = error
                 if attempt < 2 {

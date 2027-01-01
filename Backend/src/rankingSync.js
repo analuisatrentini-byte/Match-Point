@@ -153,14 +153,20 @@ export async function syncRankingTour({ pool, tour, env = process.env, fetchImpl
     const finished = now();
     // One statement publishes the whole JSON snapshot and its metadata atomically.
     // A late response cannot replace a newer attempt's accepted snapshot.
-    const result = await pool.query(`UPDATE ranking_snapshots SET
+    const result = await pool.query(`WITH published AS (UPDATE ranking_snapshots SET
       snapshot = $2::jsonb, row_count = $3, version = $4,
       last_success_at = $5, last_changed_at = CASE WHEN version IS DISTINCT FROM $4 THEN $5 ELSE last_changed_at END,
       last_error = NULL, accepted_attempt_at = $6
       WHERE tour = $1 AND (accepted_attempt_at IS NULL OR accepted_attempt_at <= $6)
         AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM ranking_sync_lease
           WHERE name = 'rankings' AND token = $7 AND expires_at > clock_timestamp()))
-      RETURNING version`, [tour, JSON.stringify({ success: 1, result: rows }), rows.length, hash, finished, started, leaseToken]);
+      RETURNING tour, last_changed_at, version, snapshot, row_count
+    ), archived AS (
+      INSERT INTO ranking_snapshot_history (tour, observed_at, version, snapshot, row_count)
+      SELECT tour, last_changed_at, version, snapshot, row_count FROM published
+      ON CONFLICT (tour, observed_at) DO NOTHING
+      RETURNING tour
+    ) SELECT version FROM published`, [tour, JSON.stringify({ success: 1, result: rows }), rows.length, hash, finished, started, leaseToken]);
     if (result.rowCount !== 1) throw new RankingSyncError('lease_expired', 'Ranking snapshot was not published: lease expired or a newer attempt won', { retryable: true });
     // pool.query resolves after its autonomous statement has committed.
     console.info(JSON.stringify({ event: 'ranking_sync_success', tour, count: rows.length, version: hash, changes, published: true }));
