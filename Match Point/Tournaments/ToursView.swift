@@ -141,6 +141,9 @@ struct ToursView: View {
                         Text("Nenhum torneio confirmado no cache para este mês.")
                             .font(.caption)
                             .foregroundStyle(Color.readableSecondary)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 10, trailing: 16))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     } else {
                         ForEach(rows) { t in
                             NavigationLink(destination: TournamentDetailView(tournament: t)) {

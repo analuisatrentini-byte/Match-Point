@@ -534,19 +534,42 @@ final class Match_PointUITests: XCTestCase {
         let toursSegment = picker.buttons["Torneios"]
         if toursSegment.exists && toursSegment.isHittable { toursSegment.tap() }
 
-        // All four individually rendered venues must be reachable in one
+        // All seven individually rendered venues must be reachable in one
         // uninterrupted annual list; no month disclosure interaction.
         for venue in ["Brisbane", "HongKong", "Auckland", "Adelaide", "Dubai", "Charleston", "StuttgartGrass"] {
             let card = app.descendants(matching: .any).matching(identifier: "tournament-card-" + venue).firstMatch
-            // Short drags avoid skipping cards on compact screens.
-            for _ in 0..<20 {
-                if card.exists && card.isHittable { break }
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+            // A partially visible row behind the floating tab bar can still
+            // be hittable. Require the complete card for screenshot evidence.
+            func visibleBounds() -> (top: CGFloat, bottom: CGFloat) {
+                let tabs = app.tabBars.firstMatch
+                let nav = app.navigationBars.firstMatch
+                let navigationBottom = nav.exists ? nav.frame.maxY : app.frame.minY
+                let pickerBottom = picker.frame.maxY < app.frame.midY ? picker.frame.maxY : navigationBottom
+                let top = max(pickerBottom, navigationBottom)
+                let bottom = tabs.exists && tabs.frame.minY > app.frame.midY
+                    ? tabs.frame.minY : app.frame.maxY - 86
+                return (top, bottom)
+            }
+            func fullyVisible() -> Bool {
+                guard card.exists, card.isHittable, card.frame.height >= 120 else { return false }
+                let visible = visibleBounds()
+                return card.frame.minY >= visible.top + 2 && card.frame.maxY <= visible.bottom - 2
+            }
+            for _ in 0..<30 {
+                if fullyVisible() { break }
+                let visible = visibleBounds()
+                let above = card.exists && !card.frame.isEmpty && card.frame.minY < visible.top
+                let midpoint = (visible.top + visible.bottom) / 2
+                // Short, screen-relative drags can also recover overshoot.
+                let distance: CGFloat = min(100, (visible.bottom - visible.top) * 0.24)
+                let startY = (midpoint - app.frame.minY + (above ? -distance / 2 : distance / 2)) / app.frame.height
+                let endY = (midpoint - app.frame.minY + (above ? distance / 2 : -distance / 2)) / app.frame.height
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: endY))
                 start.press(forDuration: 0.05, thenDragTo: end)
             }
             XCTAssertTrue(card.waitForExistence(timeout: 5), "Missing venue card: " + venue)
-            XCTAssertTrue(card.isHittable, "Venue card not visible: " + venue)
+            XCTAssertTrue(fullyVisible(), "Venue card is clipped by navigation or tab bar: " + venue)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = "TournamentCards-" + venue
             screenshot.lifetime = .keepAlways
