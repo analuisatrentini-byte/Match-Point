@@ -54,5 +54,16 @@ jobs:
           MATCH_POINT_TEST_DATABASE_URL: postgresql://match_time_test:isolated-ci-only@127.0.0.1:5432/match_time_test
           MATCH_POINT_TEST_PGLITE: '1'
         run: |
+          set -o pipefail
           node --version
-          node --test --test-timeout=120000
+          node --test --test-timeout=120000 --test-reporter=tap | tee "$RUNNER_TEMP/experiences-staging-tests.log"
+          # A skipped PostgreSQL integration test is not a release pass.
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/experiences-staging-tests.log"
+      - name: Preserve web and PostgreSQL evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experiences-staging-audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/experiences-staging-tests.log
+          if-no-files-found: warn
+          retention-days: 7

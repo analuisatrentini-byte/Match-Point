@@ -126,6 +126,17 @@ struct ToursView: View {
             ForEach(annual ? Array(1...12) : [selectedMonth], id: \.self) { month in
                 let rows = tournamentsForMonth(month)
                 Section {
+                    // A scrolling month row avoids a pinned header covering
+                    // the card underneath the native search/segment bar.
+                    Text(TournamentCalendarDates.calendar.monthSymbols[month - 1])
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(Color.white)
+                        .textCase(nil)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("tournament-month-\(month)")
+                        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 5, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     if rows.isEmpty {
                         Text("Nenhum torneio confirmado no cache para este mês.")
                             .font(.caption)
@@ -167,12 +178,6 @@ struct ToursView: View {
                             indexes.map { rows[$0] }.forEach(context.delete)
                         }
                     }
-                } header: {
-                    Text(TournamentCalendarDates.calendar.monthSymbols[month - 1])
-                        .font(.title3.weight(.heavy))
-                        .foregroundStyle(Color.white)
-                        .textCase(nil)
-                        .accessibilityIdentifier("tournament-month-\(month)")
                 }
             }
         }

@@ -562,7 +562,10 @@ final class Match_PointUITests: XCTestCase {
     }
 
     private func launch(resetOnboarding: Bool, completeOnboarding: Bool, seedData: Bool, extraArguments: [String] = []) {
-        var arguments = ["MATCH_POINT_UI_TESTING"]
+        // xcodebuild -testLanguage configures the runner, but XCUIApplication
+        // launch can still inherit a different simulator language. Every
+        // Portuguese interaction test explicitly selects the app locale.
+        var arguments = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "MATCH_POINT_UI_TESTING"]
         if resetOnboarding {
             arguments.append("MATCH_POINT_UI_RESET")
         }
@@ -604,7 +607,7 @@ final class Match_PointUITests: XCTestCase {
         }
 
         let directButton = tabBar.buttons[label]
-        if directButton.exists {
+        if directButton.waitForExistence(timeout: 3) {
             directButton.tap()
             return
         }

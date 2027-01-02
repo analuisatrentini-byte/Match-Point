@@ -571,7 +571,7 @@ struct Match_PointTests {
 
         #expect(intelligence.relevanceScore >= 90)
         #expect(intelligence.breakPointLabel == "Break point Novak Djokovic")
-        #expect(intelligence.recommendation == "Abrir agora")
+        #expect(intelligence.recommendation == String(localized: "Abrir agora"))
         #expect(sections.first?.id == "live")
         #expect(sections.first?.matches.first?.id == liveMatch.id)
     }
@@ -716,7 +716,7 @@ struct Match_PointTests {
         #expect(digest.liveComparisons.count == 2)
         #expect(digest.liveComparisons.first?.match.id == pressureMatch.id)
         #expect(digest.whyNowAlerts.contains { $0.contains("Break point") })
-        #expect(digest.history.title == "80% de sinais úteis")
+        #expect(digest.history.title == String(format: String(localized: "%d%% de sinais úteis"), 80))
     }
 
     @MainActor
@@ -1006,7 +1006,7 @@ struct Match_PointTests {
         let narrative = MatchBrainNarrative(match: match, rankings: [], allMatches: [match])
 
         #expect(narrative.headline.contains("Break point"))
-        #expect(narrative.whyItMatters.contains("favorito"))
+        #expect(narrative.whyItMatters == String(localized: "Importa agora porque envolve favorito, placar vivo e chance real de mudar o roteiro da partida."))
         #expect(narrative.glossaryInsights.contains { $0.term == "Break point" })
     }
 
@@ -1175,7 +1175,7 @@ struct Match_PointTests {
 
         let analyzer = MatchPointRunAnalyzer(match: match)
 
-        #expect(analyzer.serviceRunText == "Carlos Alcaraz ganhou 8 dos últimos 10 pontos confirmados no saque.")
+        #expect(analyzer.serviceRunText == String(format: String(localized: "%@ ganhou %d dos últimos %d pontos confirmados no saque."), locale: .current, "Carlos Alcaraz", 8, 10))
     }
 
     @MainActor
