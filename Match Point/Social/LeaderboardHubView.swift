@@ -136,6 +136,14 @@ struct LeaderboardHubView: View {
     var body: some View {
         List {
             Section {
+                NavigationLink {
+                    FanCompetitionView()
+                } label: {
+                    Label("Fan Zone — competição por temporada", systemImage: "checkmark.seal")
+                }
+                .appListCardRow()
+            }
+            Section {
                 seasonPicker
                     .appListPlainRow()
             }
@@ -369,7 +377,7 @@ struct LeaderboardHubView: View {
                     .font(.subheadline.weight(.semibold))
                 Text(cloudBackend.leaderboardSource.isProductionGrade
                      ? "Ranking oficial atualizado."
-                     : "Ranking temporário até a próxima atualização oficial.")
+                     : "Pontuação recreativa, não integra o ranking competitivo.")
                     .font(.caption)
                     .foregroundStyle(Color.readableSecondary)
             }

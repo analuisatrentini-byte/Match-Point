@@ -62,6 +62,9 @@ function createLazyPool() {
             const pool = await ensurePool();
             return pool.query(text, params);
         },
+        async connect() {
+            return (await ensurePool()).connect();
+        },
         async end() {
             if (realPool) {
                 await realPool.end();

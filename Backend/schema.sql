@@ -165,3 +165,46 @@ CREATE TABLE IF NOT EXISTS live_activity_subscriptions (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '8 hours'
 );
 CREATE INDEX IF NOT EXISTS live_activity_match_idx ON live_activity_subscriptions (match_key, expires_at);
+
+-- Competitive Fan Zone v1. Isolated from historical, client-scored bets and
+-- personal share cards. Only server-verified result sources can award points.
+CREATE TABLE IF NOT EXISTS fan_contests (
+    id TEXT PRIMARY KEY,
+    season INTEGER NOT NULL CHECK (season BETWEEN 1900 AND 2200),
+    kind TEXT NOT NULL CHECK (kind IN ('predictions','bingo')),
+    tour TEXT NOT NULL CHECK (tour IN ('ATP','WTA')),
+    edition TEXT NOT NULL,
+    starts_on DATE NOT NULL,
+    time_zone TEXT NOT NULL,
+    locks_at TIMESTAMPTZ NOT NULL,
+    rules JSONB NOT NULL,
+    schedule_source TEXT NOT NULL,
+    published_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE(season, kind, tour, edition)
+);
+CREATE TABLE IF NOT EXISTS fan_submissions (
+    contest_id TEXT NOT NULL REFERENCES fan_contests(id),
+    user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+    choices JSONB NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(contest_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS fan_outcomes (
+    contest_id TEXT NOT NULL REFERENCES fan_contests(id),
+    question_id TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(contest_id,question_id)
+);
+CREATE TABLE IF NOT EXISTS fan_awards (
+    contest_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    award_key TEXT NOT NULL,
+    points INTEGER NOT NULL CHECK (points > 0 AND points <= 10000),
+    awarded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(contest_id,user_id,award_key),
+    FOREIGN KEY(contest_id,user_id) REFERENCES fan_submissions(contest_id,user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS fan_awards_user_idx ON fan_awards(user_id);

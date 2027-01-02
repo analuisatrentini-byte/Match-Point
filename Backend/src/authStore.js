@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { transaction } from "./fanZone.js";
 
 const SESSION_TTL_MS = Number(process.env.AUTH_SESSION_TTL_MS ?? 1000 * 60 * 60 * 24 * 30);
 const RECOVERY_TTL_MS = Number(process.env.AUTH_RECOVERY_TTL_MS ?? 1000 * 60 * 15);
@@ -55,7 +56,7 @@ export class AuthStore {
     if (!authorizationCode) throw httpError(400, "Código de autorização Apple ausente.");
     const appleIdentity = await this.appleAuth.identityFromAuthorizationCode(authorizationCode);
     const appleUserID = appleIdentity.appleUserID;
-    const email = optionalString(payload.email)?.toLowerCase() || appleIdentity.email;
+    const email = optionalString(appleIdentity.email).toLowerCase();
     const displayName = optionalString(payload.displayName) || "Match Time Fan";
     const appleRevokeToken = appleIdentity.refreshToken;
     const existing = await this.findUserByAppleID(appleUserID);
@@ -82,6 +83,7 @@ export class AuthStore {
   }
 
   async requestPasswordRecovery(payload) {
+    if (this.mailer.available === false) throw httpError(503,"Serviço de recuperação indisponível.");
     const identifier = optionalString(payload.identifier)?.toLowerCase();
     if (!identifier) throw httpError(400, "Informe e-mail ou usuário.");
     const user = await this.findUserByIdentifier(identifier);
@@ -108,8 +110,21 @@ export class AuthStore {
     if (!recovery || recovery.expiresAt.getTime() < Date.now()) throw httpError(400, "Código inválido ou expirado.");
     const ok = await verifySecret(code, recovery.codeHash);
     if (!ok) throw httpError(400, "Código inválido ou expirado.");
-    await this.updatePassword(user.id, await hashSecret(password));
-    await this.deleteRecoveryCode(user.id);
+    const passwordHash = await hashSecret(password);
+    if (this.pool) {
+      await transaction(this.pool, async db => {
+        const consumed = await db.query("DELETE FROM auth_recovery_codes WHERE user_id=$1 AND code_hash=$2 AND expires_at>clock_timestamp() RETURNING user_id", [user.id, recovery.codeHash]);
+        if (!consumed.rows.length) throw httpError(400, "Código inválido ou expirado.");
+        await db.query("UPDATE auth_users SET password_hash=$2, updated_at=NOW() WHERE id=$1", [user.id,passwordHash]);
+        await db.query("DELETE FROM auth_sessions WHERE user_id=$1",[user.id]);
+      });
+    } else {
+      const current = this.recoveryCodes.get(user.id);
+      if (!current || current.codeHash !== recovery.codeHash || current.expiresAt.getTime() <= Date.now()) throw httpError(400,"Código inválido ou expirado.");
+      this.recoveryCodes.delete(user.id);
+      await this.updatePassword(user.id,passwordHash);
+      for (const [key, session] of this.sessions) if (session.userID===user.id) this.sessions.delete(key);
+    }
     const refreshed = await this.findUserByID(user.id);
     return this.sessionResponse(refreshed ?? user);
   }
@@ -123,6 +138,15 @@ export class AuthStore {
       expiresAt: expiresAt.toISOString(),
       user: publicUser(user)
     };
+  }
+
+  async requireUser(token) {
+    // All ownership is resolved server-side. Client record names are not proof.
+    const session = await this.findSession(token);
+    if (!session || new Date(session.expiresAt).getTime() <= Date.now()) throw httpError(401,"Sessão inválida ou expirada.");
+    const user = await this.findUserByID(session.userID);
+    if (!user) throw httpError(401,"Sessão inválida ou expirada.");
+    return publicUser(user);
   }
 
   async deleteAccountForSession(token) {
@@ -240,33 +264,37 @@ export class AuthStore {
   }
 
   async saveSession(token, userID, expiresAt) {
+    const storedToken = hashSessionToken(token);
     if (!this.pool) {
-      this.sessions.set(token, { token, userID, expiresAt });
+      this.sessions.set(storedToken, { token: storedToken, userID, expiresAt });
       return;
     }
     await this.pool.query(
       `INSERT INTO auth_sessions (token, user_id, expires_at)
        VALUES ($1, $2, $3)
        ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at`,
-      [token, userID, expiresAt]
+      [storedToken, userID, expiresAt]
     );
   }
 
   async findSession(token) {
     const cleanToken = optionalString(token);
-    if (!cleanToken) return null;
-    if (!this.pool) return this.sessions.get(cleanToken) ?? null;
-    const result = await this.pool.query("SELECT * FROM auth_sessions WHERE token = $1 LIMIT 1", [cleanToken]);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(cleanToken)) return null;
+    const hashed = hashSessionToken(cleanToken);
+    // Existing unexpired sessions remain compatible until natural expiry.
+    if (!this.pool) return this.sessions.get(hashed) ?? this.sessions.get(cleanToken) ?? null;
+    const result = await this.pool.query("SELECT * FROM auth_sessions WHERE token = $1 OR token = $2 LIMIT 1", [hashed,cleanToken]);
     const row = result.rows[0];
     return row ? { token: row.token, userID: row.user_id, expiresAt: row.expires_at } : null;
   }
 
   async deleteSession(token) {
+    const hashed = hashSessionToken(token);
     if (!this.pool) {
-      this.sessions.delete(token);
+      this.sessions.delete(token); this.sessions.delete(hashed);
       return;
     }
-    await this.pool.query("DELETE FROM auth_sessions WHERE token = $1", [token]);
+    await this.pool.query("DELETE FROM auth_sessions WHERE token = $1 OR token = $2", [token,hashed]);
   }
 
   async deleteUser(userID) {
@@ -324,7 +352,8 @@ export function createMailerFromEnv(env = process.env) {
   if (apiKey && from) {
     return createResendMailer({ apiKey, from });
   }
-  return createConsoleMailer();
+  // Never emit recovery codes into shared production logs.
+  return { available:false, async sendRecoveryCode() { throw httpError(503,"Serviço de recuperação indisponível."); } };
 }
 
 export function createAppleAuthClientFromEnv(env = process.env, fetchImpl = fetch) {
@@ -352,9 +381,9 @@ export function createAppleAuthClientFromEnv(env = process.env, fetchImpl = fetc
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw httpError(502, `Falha ao preparar revogação da Conta Apple: ${payload.error ?? response.statusText}`);
+        throw httpError(502, "Falha ao autenticar com Conta Apple.");
       }
-      const claims = decodeAppleIdentityToken(optionalString(payload.id_token), clientID);
+      const claims = await verifyAppleIdentityToken(optionalString(payload.id_token), clientID, fetchImpl);
       return {
         appleUserID: claims.sub,
         email: optionalString(claims.email)?.toLowerCase() ?? "",
@@ -380,7 +409,7 @@ export function createAppleAuthClientFromEnv(env = process.env, fetchImpl = fetc
       });
       if (!response.ok) {
         const text = await response.text().catch(() => "");
-        throw httpError(502, `Falha ao revogar Conta Apple: ${text || response.statusText}`);
+        throw httpError(502,"Falha ao revogar Conta Apple.");
       }
       return true;
     }
@@ -409,26 +438,26 @@ function base64urlJSON(value) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
-function decodeAppleIdentityToken(idToken, expectedAudience) {
-  const parts = optionalString(idToken).split(".");
-  if (parts.length < 2) {
-    throw httpError(502, "Resposta da Apple sem identidade verificável.");
-  }
-  let claims;
+async function verifyAppleIdentityToken(idToken, expectedAudience, fetchImpl) {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) throw httpError(502,"Identidade Apple inválida.");
+  let header, claims;
   try {
-    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-  } catch {
-    throw httpError(502, "Identidade Apple inválida.");
-  }
-  if (claims.iss !== "https://appleid.apple.com") {
-    throw httpError(502, "Emissor da identidade Apple inválido.");
-  }
-  if (!optionalString(claims.sub)) {
-    throw httpError(502, "Identidade Apple sem usuário.");
-  }
-  if (optionalString(claims.aud) !== expectedAudience) {
-    throw httpError(502, "Identidade Apple emitida para outro app.");
-  }
+    header=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));
+    claims=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+  } catch { throw httpError(502,"Identidade Apple inválida."); }
+  const now=Math.floor(Date.now()/1000);
+  if(header.alg!=="RS256" || !optionalString(header.kid) ||
+     claims.iss!=="https://appleid.apple.com" || claims.aud!==expectedAudience ||
+     !optionalString(claims.sub) || !Number.isFinite(claims.exp) || claims.exp<=now ||
+     !Number.isFinite(claims.iat) || claims.iat>now+60) throw httpError(502,"Identidade Apple inválida.");
+  try {
+    const response=await fetchImpl("https://appleid.apple.com/auth/keys",{signal:AbortSignal.timeout(10000)});
+    if(!response.ok) throw Error("Keys unavailable");
+    const {keys}=await response.json();
+    const jwk=keys.find(k=>k.kid===header.kid && k.kty==="RSA" && k.alg==="RS256" && k.use==="sig");
+    if(!jwk || !crypto.verify("RSA-SHA256",Buffer.from(parts[0]+"."+parts[1]),crypto.createPublicKey({key:jwk,format:"jwk"}),Buffer.from(parts[2],"base64url"))) throw Error("Invalid signature");
+  } catch { throw httpError(502,"Não foi possível verificar a identidade Apple."); }
   return claims;
 }
 
@@ -451,7 +480,7 @@ export function createResendMailer({ apiKey, from, fetchImpl = fetch }) {
       });
       if (!response.ok) {
         const body = await response.text().catch(() => "");
-        throw httpError(502, `Falha ao enviar e-mail de recuperação: ${body || response.statusText}`);
+        throw httpError(502,"Falha ao enviar e-mail de recuperação.");
       }
     }
   };
@@ -524,7 +553,8 @@ async function verifySecret(secret, encoded) {
   const [scheme, salt, expected] = String(encoded).split("$");
   if (scheme !== "scrypt" || !salt || !expected) return false;
   const actual = await scrypt(secret, salt);
-  return crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+  const a=Buffer.from(actual), b=Buffer.from(expected);
+  return a.length===b.length && crypto.timingSafeEqual(a,b);
 }
 
 function scrypt(secret, salt) {
@@ -535,6 +565,8 @@ function scrypt(secret, salt) {
     });
   });
 }
+
+function hashSessionToken(token) { return "sha256:"+crypto.createHash("sha256").update(token).digest("hex"); }
 
 function generateRecoveryCode() {
   return crypto.randomBytes(4).toString("hex").toUpperCase();

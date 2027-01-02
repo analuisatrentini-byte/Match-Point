@@ -918,84 +918,20 @@ struct Match_PointTests {
     }
 
     @MainActor
-    @Test func socialEventGeneratorCreatesIdempotentMatchUpdates() {
-        let player = Player(externalKey: "p1", name: "Novak Djokovic", nationality: "SRB", isWTA: false)
-        let opponent = Player(externalKey: "p2", name: "Rafael Nadal", nationality: "ESP", isWTA: false)
-        let match = TennisMatch(
-            externalID: "live-social-1",
-            date: .now.addingTimeInterval(-1_200),
-            status: "Second Set",
-            isLive: true,
-            lastUpdatedAt: .now,
-            serverName: "Rafael Nadal",
-            pointScore: "40-30",
-            gameScore: "4-5",
-            player1: player,
-            player2: opponent,
-            score: "6-4"
-        )
-
-        let events = SocialEventGenerator.events(for: [match], existingEventKeys: [])
-        let existingKeys = Set(events.map(\.id))
-        let repeatedEvents = SocialEventGenerator.events(for: [match], existingEventKeys: existingKeys)
-
-        #expect(events.contains { $0.body.contains("Break point") })
-        #expect(events.contains { $0.body.contains("Set 1") })
-        #expect(repeatedEvents.isEmpty)
+    @Test func legacyLeaderboardIsNeverOfficial() {
+        #expect(!CloudLeaderboardSource.legacyUnverified.isProductionGrade)
+        #expect(!CloudLeaderboardSource.cloudKitFallback.isProductionGrade)
     }
 
     @MainActor
-    @Test func socialEventGeneratorCreatesRankingAndH2HStorytelling() {
-        let sinner = Player(externalKey: "p1", name: "Jannik Sinner", nationality: "ITA", isWTA: false)
-        let alcaraz = Player(externalKey: "p2", name: "Carlos Alcaraz", nationality: "ESP", isWTA: false)
-        let grassEvent = Tournament(
-            externalKey: "grass-1",
-            name: "Wimbledon",
-            city: "London",
-            country: "United Kingdom",
-            surface: "Grass",
-            tour: .atp,
-            startDate: .now.addingTimeInterval(-86_400),
-            endDate: .now.addingTimeInterval(86_400)
+    @Test func userEndpointsDoNotReceiveModeratorSecrets() throws {
+        let endpoint = try CloudSocialBackend.makeModerationEndpoint(
+            baseURL: "https://backend.matchpoint.app",
+            path: "/social/leaderboard",
+            requiresAdmin: false,
+            adminToken: "operator-secret"
         )
-        let liveMatch = TennisMatch(
-            externalID: "story-live",
-            date: .now.addingTimeInterval(-900),
-            status: "Set 2",
-            isLive: true,
-            lastUpdatedAt: .now,
-            serverName: alcaraz.name,
-            pointScore: "30-15",
-            gameScore: "3-4",
-            tournament: grassEvent,
-            player1: sinner,
-            player2: alcaraz,
-            score: "4-6"
-        )
-        let previous = TennisMatch(
-            externalID: "story-h2h",
-            date: .now.addingTimeInterval(-30 * 86_400),
-            status: "Final",
-            tournament: grassEvent,
-            player1: sinner,
-            player2: alcaraz,
-            score: "7-6 6-4"
-        )
-        let rankings = [
-            RankingEntry(externalKey: "r1", player: sinner, rank: 1, points: 9_800, tour: .atp),
-            RankingEntry(externalKey: "r2", player: alcaraz, rank: 2, points: 9_200, tour: .atp)
-        ]
-
-        let events = SocialEventGenerator.events(
-            for: [liveMatch],
-            existingEventKeys: [],
-            rankings: rankings,
-            allMatches: [liveMatch, previous]
-        )
-
-        #expect(events.contains { $0.id.contains(":story:ranking") && $0.body.contains("manter o #1") })
-        #expect(events.contains { $0.id.contains(":story:set-pressure") && $0.body.contains("precisa vencer este set") })
-        #expect(events.contains { $0.id.contains(":story:h2h-surface") && $0.body.contains("nunca perdeu") && $0.body.contains("grama") })
+        #expect(endpoint.authorization == nil)
     }
 
     @MainActor
@@ -2051,7 +1987,7 @@ struct Match_PointTests {
     }
 
     @MainActor
-    @Test func rankingProjectionAndSocialEventsStayDeterministic() {
+    @Test func rankingProjectionStaysDeterministic() {
         let player = Player(externalKey: "p1", name: "Carlos Alcaraz", nationality: "ESP", isWTA: false)
         let opponent = Player(externalKey: "p2", name: "Jannik Sinner", nationality: "ITA", isWTA: false)
         let tournament = Tournament(
@@ -2084,12 +2020,9 @@ struct Match_PointTests {
 
         let projection = RankingProjectionEngine.projectionText(for: match, rankings: rankings)
         let playerProjection = RankingProjectionEngine.projectionText(for: player, in: match, rankings: rankings)
-        let events = SocialEventGenerator.events(for: match)
 
         #expect(projection?.contains("+2000") == true)
         #expect(playerProjection?.contains("Carlos Alcaraz") == true)
-        #expect(events.contains { $0.id.contains("match-point") })
-        #expect(events.contains { $0.body.contains("Match point") })
     }
 
     @MainActor
@@ -2113,7 +2046,6 @@ struct Match_PointTests {
         #expect(match.player2TeamName == "Jannik Sinner / Matteo Berrettini")
         #expect(match.involves(player: nadal))
         #expect(match.involves(player: berrettini))
-        #expect(SocialEventGenerator.events(for: match).isEmpty)
     }
 
     @Test func remotePushTokenRequestBuildsRegisterAndUnregisterPayloads() throws {
@@ -2246,12 +2178,12 @@ struct Match_PointTests {
     // time turns a "ships and crashes at launch" bug into a CI failure: if
     // anyone edits the literal incorrectly, this test trips before merge.
     @Test func providerStaticURLsParseAndUseTLS() {
-        let rest = TennisAPIConfiguration.apiTennisRestBaseURL
+        let rest = TennisAPIConfiguration.restBaseURL
         #expect(rest.scheme == "https")
         #expect(rest.host?.isEmpty == false)
         #expect(rest.path.hasPrefix("/"))
 
-        let ws = TennisAPIConfiguration.apiTennisWebSocketBaseURL
+        let ws = TennisAPIConfiguration.webSocketBaseURL
         #expect(ws.scheme == "wss")
         #expect(ws.host?.isEmpty == false)
 
@@ -2855,65 +2787,29 @@ struct Match_PointTests {
         #expect(decision == .run(tasks: [.liveMatches, .tournaments]))
     }
 
-    /// SocialEventGenerator emits a stable, dedupeable feed for a live match.
+    // Security regression for the current user-authored social feed.
     /// Re-running with the same existing-event-keys must yield zero new events.
     @MainActor
-    @Test func socialEventGeneratorEmitsAndDedupesLiveMatchEvents() throws {
-        let container = try makeContainer()
-        let context = ModelContext(container)
-        let p1 = Player(externalKey: "se-p1", name: "Alpha", nationality: "BR", isWTA: false)
-        let p2 = Player(externalKey: "se-p2", name: "Beta", nationality: "AR", isWTA: false)
-        let match = TennisMatch(
-            externalID: "se-live",
-            date: .now,
-            status: "Set 2",
-            isLive: true,
-            lastUpdatedAt: .now,
-            serverName: p1.name,
-            pointScore: "30-15",
-            gameScore: "4-3",
-            player1: p1,
-            player2: p2,
-            score: "6-4"
-        )
-        context.insert(p1); context.insert(p2); context.insert(match)
-
-        let firstPass = SocialEventGenerator.events(for: [match], existingEventKeys: [])
-        #expect(!firstPass.isEmpty, "Live match must yield at least the live + last-set events")
-
-        // Every event must be authored by the system label, not a user.
-        #expect(firstPass.allSatisfy { $0.authorName == SocialEventGenerator.systemAuthorName })
-
-        // Second pass with the same keys already known — should produce nothing.
-        let knownKeys = Set(firstPass.map(\.id))
-        let secondPass = SocialEventGenerator.events(for: [match], existingEventKeys: knownKeys)
-        #expect(secondPass.isEmpty, "Dedupe must filter every event whose key was already seen")
+    @Test func moderationEndpointRejectsNonTLS() throws {
+        do {
+            _ = try CloudSocialBackend.makeModerationEndpoint(baseURL: "http://backend.matchpoint.app",
+                path: "/social/moderation/report", requiresAdmin: false, adminToken: nil)
+            Issue.record("Non-TLS endpoint accepted")
+        } catch {
+            #expect(error is LocalizedError)
+        }
     }
 
-    /// Completed match should always yield a `:final:` event whose body
-    /// echoes the score — this is what feeds the post-match recap card.
+    // Automatic timeline posts were intentionally removed; validate the
+    // current user-authored social experience instead.
     @MainActor
-    @Test func socialEventGeneratorEmitsFinalEventOnCompletion() throws {
-        let container = try makeContainer()
-        let context = ModelContext(container)
-        let p1 = Player(externalKey: "se-fp1", name: "Champ", nationality: "BR", isWTA: false)
-        let p2 = Player(externalKey: "se-fp2", name: "Other", nationality: "AR", isWTA: false)
-        let match = TennisMatch(
-            externalID: "se-final",
-            date: .now.addingTimeInterval(-3600),
-            status: "Final",
-            isLive: false,
-            lastUpdatedAt: .now,
-            player1: p1,
-            player2: p2,
-            score: "6-3 6-4"
-        )
-        context.insert(p1); context.insert(p2); context.insert(match)
-
-        let events = SocialEventGenerator.events(for: [match], existingEventKeys: [])
-        let finalEvent = events.first { $0.id.contains(":final:") }
-        #expect(finalEvent != nil, "Completed match must emit a final-recap event")
-        #expect(finalEvent?.body.contains("6-3 6-4") == true)
+    @Test func unverifiedLeaderboardNeverTrustsClientIdentity() throws {
+        let payload = """
+        {"leaderboard":[{"userRecordName":"user-a","displayName":"Fan","avatarSymbol":"person","points":123,"wins":1,"losses":0,"currentStreak":1}]}
+        """
+        let rows = try CloudSocialBackend.decodeBackendLeaderboard(Data(payload.utf8), currentUserRecordName: "user-a")
+        #expect(rows.count == 1)
+        #expect(!rows[0].isCurrentUser)
     }
 
     /// SocialRetentionService prunes posts and polls older than 60 days and
@@ -3576,7 +3472,7 @@ struct Match_PointTests {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         decoder.dateDecodingStrategy = .iso8601
         let envelope = try decoder.decode(APIEnvelope<[APITournament]>.self, from: data)
-        let tournaments = (envelope.result ?? []).map(TournamentDTO.init)
+        let tournaments = (envelope.result ?? []).compactMap(TournamentDTO.init)
         #expect(tournaments.count == 2)
         #expect(tournaments[0].id == "3")
         #expect(tournaments[0].name == "Australian Open")
@@ -3960,7 +3856,7 @@ struct Match_PointTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let firstEnvelope = try decoder.decode(APIEnvelope<[APITournament]>.self, from: Data(firstJSON.utf8))
-        let firstDTO = try #require((firstEnvelope.result ?? []).first.map(TournamentDTO.init))
+        let firstDTO = try #require((firstEnvelope.result ?? []).first.compactMap(TournamentDTO.init))
         _ = Tournament.upsert(from: firstDTO, in: context)
         try context.save()
 
@@ -3983,7 +3879,7 @@ struct Match_PointTests {
         }
         """
         let secondEnvelope = try decoder.decode(APIEnvelope<[APITournament]>.self, from: Data(secondJSON.utf8))
-        let secondDTO = try #require((secondEnvelope.result ?? []).first.map(TournamentDTO.init))
+        let secondDTO = try #require((secondEnvelope.result ?? []).first.compactMap(TournamentDTO.init))
         _ = Tournament.upsert(from: secondDTO, in: context)
         try context.save()
 

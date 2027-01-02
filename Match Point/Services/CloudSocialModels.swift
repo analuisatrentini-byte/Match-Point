@@ -111,6 +111,7 @@ enum CloudLeaderboardSource: Equatable {
     case none
     case backendAuthoritative
     case cloudKitFallback
+    case legacyUnverified
 
     var label: String {
         switch self {
@@ -120,6 +121,8 @@ enum CloudLeaderboardSource: Equatable {
             return "Ranking oficial"
         case .cloudKitFallback:
             return "Ranking local"
+        case .legacyUnverified:
+            return "Ranking legado — não verificado"
         }
     }
 

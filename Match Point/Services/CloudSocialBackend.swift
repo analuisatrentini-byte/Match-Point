@@ -41,6 +41,7 @@ final class CloudSocialBackend: ObservableObject {
 
     private struct BackendLeaderboardResponse: Decodable {
         let leaderboard: [BackendLeaderboardEntry]
+        let authoritative: Bool?
     }
 
     private struct BackendModerationQueueResponse: Decodable {
@@ -599,14 +600,19 @@ final class CloudSocialBackend: ObservableObject {
 
     private func moderationEndpoint(path: String, requiresAdmin: Bool) throws -> (url: URL, authorization: String?) {
         let defaults = UserDefaults.standard
+        #if MATCH_TIME_AUDIT_STAGING
+        let rawURL = "https://match-time-ranking-staging.onrender.com"
+        #else
         let rawURL = defaults.string(forKey: DefaultsKey.moderationBackendURL)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return try Self.makeModerationEndpoint(
+        #endif
+        let endpoint = try Self.makeModerationEndpoint(
             baseURL: rawURL,
             path: path,
             requiresAdmin: requiresAdmin,
-            adminToken: Self.loadModerationAdminToken()
+            adminToken: requiresAdmin ? Self.loadModerationAdminToken() : nil
         )
+        return (endpoint.url, requiresAdmin ? endpoint.authorization : AccountAuthService.sessionAuthorization(for: endpoint.url))
     }
 
     static func makeModerationEndpoint(
@@ -616,11 +622,14 @@ final class CloudSocialBackend: ObservableObject {
         adminToken token: String?
     ) throws -> (url: URL, authorization: String?) {
         let rawURL = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var components = URLComponents(string: rawURL), !rawURL.isEmpty else {
+        guard var components = URLComponents(string: rawURL), components.scheme == "https",
+              components.host?.isEmpty == false, components.user == nil, components.password == nil else {
             throw CloudBackendError.accountUnavailable
         }
 
         components.path = path
+        components.query = nil
+        components.fragment = nil
         guard let url = components.url else {
             throw CloudBackendError.accountUnavailable
         }
@@ -630,7 +639,7 @@ final class CloudSocialBackend: ObservableObject {
             throw CloudBackendError.accountUnavailable
         }
 
-        return (url, trimmedToken.map { "Bearer \($0)" })
+        return (url, requiresAdmin ? trimmedToken.map { "Bearer \($0)" } : nil)
     }
 
     private func postJSON(_ payload: [String: Any], to url: URL, authorization: String?) async throws {
@@ -848,8 +857,11 @@ final class CloudSocialBackend: ObservableObject {
         guard let result = response["result"] as? [String: Any] else { return }
 
         bet.serverSettlementID = result["serverSettlementID"] as? String
-        bet.serverSettlementStatus = .accepted
-        bet.settlementAuthority = .serverAuthoritative
+        // Legacy symbolic betting is never competitive authority.
+        if response["authoritative"] as? Bool == true {
+            bet.serverSettlementStatus = .accepted
+            bet.settlementAuthority = .serverAuthoritative
+        }
     }
 
     private func syncLeaderboardProfileWithBackend(_ profile: UserProfile, userRecordName: String) async throws {
@@ -1064,7 +1076,7 @@ final class CloudSocialBackend: ObservableObject {
     private func fetchPreferredLeaderboard(currentUserRecordName: String) async throws -> [CloudLeaderboardEntry] {
         do {
             let entries = try await fetchBackendLeaderboard(currentUserRecordName: currentUserRecordName)
-            leaderboardSource = .backendAuthoritative
+            leaderboardSource = .legacyUnverified
             return entries
         } catch {
             AppLogger.api.info("Backend leaderboard unavailable; falling back to CloudKit leaderboard")
@@ -1081,7 +1093,6 @@ final class CloudSocialBackend: ObservableObject {
         }
         var queryItems = components.queryItems ?? []
         queryItems.append(URLQueryItem(name: "limit", value: "50"))
-        queryItems.append(URLQueryItem(name: "userRecordName", value: currentUserRecordName))
         components.queryItems = queryItems
         guard let url = components.url else {
             throw CloudBackendError.accountUnavailable
@@ -1103,7 +1114,7 @@ final class CloudSocialBackend: ObservableObject {
                 losses: entry.losses,
                 currentStreak: entry.currentStreak,
                 updatedAt: parseBackendDate(entry.updatedAt) ?? .now,
-                isCurrentUser: entry.isCurrentUser ?? (entry.userRecordName == currentUserRecordName)
+                isCurrentUser: entry.isCurrentUser ?? false
             )
         }
     }

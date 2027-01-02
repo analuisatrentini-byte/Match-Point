@@ -21,6 +21,7 @@ import { PostgresScoreHistoryStore } from "./stores/postgresScoreHistoryStore.js
 import { RedisStreamsPushQueue } from "./queue/redisStreamsPushQueue.js";
 import { ApiTennisWebSocketIngester } from "./ingesters/apiTennisWebSocketIngester.js";
 import { AuthStore } from "./authStore.js";
+import { FanZoneStore, authorizeFanOperator } from "./fanZone.js";
 import {
   apiTennisDataPlaneContract,
   apiTennisProxyStats,
@@ -47,6 +48,7 @@ const liveActivities = new LiveActivityService({ pool: postgresPool, dispatcher:
 const stopLiveActivityReconciliation = postgresPool && activityDispatcher
   ? startLiveActivityReconciliation({pool: postgresPool, service: liveActivities}) : null;
 const authStore = new AuthStore({ pool: postgresPool });
+const fanZone = new FanZoneStore(postgresPool);
 
 // The dispatcher is intentionally pluggable — production installs replace
 // the default no-op with a real APNs sender (HTTP/2 + `.p8`). The queue does
@@ -218,11 +220,10 @@ const server = http.createServer(async (request, response) => {
     }
 
     if (request.method === "POST" && request.url === "/auth/email/recovery/request") {
-      const result = await authStore.requestPasswordRecovery(await readJSON(request));
+      await authStore.requestPasswordRecovery(await readJSON(request));
       return sendJSON(response, 200, {
         ok: true,
         result: {
-          ...result,
           message: "Se a conta existir, um código de recuperação será enviado."
         }
       });
@@ -258,7 +259,8 @@ const server = http.createServer(async (request, response) => {
     }
 
     if (request.method === "POST" && request.url === "/social/moderation/report") {
-      const payload = validateReportPayload(await readJSON(request));
+      const user = await authStore.requireUser(authorizationBearer(request));
+      const payload = validateReportPayload({...await readJSON(request), userRecordName:user.id, createdAt:new Date().toISOString()});
       const result = await socialModerationStore.report(payload);
       return sendJSON(response, 200, { ok: true, result });
     }
@@ -313,14 +315,52 @@ const server = http.createServer(async (request, response) => {
       return sendJSON(response, 200, { ok: true, ban });
     }
 
+    // Competitive scoring is an independent ledger, never imported from
+    // client-scored legacy bets or CloudKit/anonymous Bingo share cards.
+    const fanURL = new URL(request.url, "http://localhost");
+    if (fanURL.pathname.startsWith("/fan-zone/v1/")) {
+      if (process.env.FAN_ZONE_ENABLED !== "true" || !postgresPool) {
+        return sendJSON(response,503,{ok:false,error:"Competitive Fan Zone unavailable"});
+      }
+      const action=fanURL.pathname.slice("/fan-zone/v1/".length);
+      const seasonRaw=fanURL.searchParams.get("season");
+      const season=seasonRaw && /^\d{4}$/.test(seasonRaw) ? Number(seasonRaw) : null;
+      if (action==="contests" && request.method==="GET") {
+        return sendJSON(response,200,{ok:true,contests:await fanZone.contests(season)});
+      }
+      if (action==="admin/contests" && request.method==="POST") {
+        authorizeFanOperator(request.headers.authorization);
+        return sendJSON(response,201,{ok:true,contest:await fanZone.publish(await readJSON(request))});
+      }
+      const outcomeMatch=action.match(/^admin\/contests\/([a-zA-Z0-9:_-]+)\/outcomes$/);
+      if (outcomeMatch && request.method==="POST") {
+        authorizeFanOperator(request.headers.authorization);
+        return sendJSON(response,200,{ok:true,result:await fanZone.recordOutcome(outcomeMatch[1],await readJSON(request))});
+      }
+      const user=await authStore.requireUser(authorizationBearer(request));
+      const submissionMatch=action.match(/^contests\/([a-zA-Z0-9:_-]+)\/submission$/);
+      if(submissionMatch && request.method==="GET")
+        return sendJSON(response,200,{ok:true,submission:await fanZone.ownSubmission(user.id,submissionMatch[1])});
+      if(submissionMatch && request.method==="POST")
+        return sendJSON(response,200,{ok:true,submission:await fanZone.submit(user.id,submissionMatch[1],await readJSON(request))});
+      if(action==="leaderboard" && request.method==="GET") {
+        const rawLimit=fanURL.searchParams.get("limit")??"50";
+        const limit=/^\d+$/.test(rawLimit)?Number(rawLimit):null;
+        return sendJSON(response,200,{ok:true,authoritative:true,season,leaderboard:await fanZone.leaderboard(season,user.id,limit)});
+      }
+      return sendJSON(response,404,{ok:false,error:"Not found"});
+    }
+
     if (request.method === "POST" && request.url === "/social/bets/register") {
-      const payload = validateBetRegistrationPayload(await readJSON(request));
+      const user = await authStore.requireUser(authorizationBearer(request));
+      const payload = validateBetRegistrationPayload({...await readJSON(request),userRecordName:user.id,createdAt:new Date().toISOString()});
       const result = await betSettlementStore.register(payload);
-      return sendJSON(response, 200, { ok: true, result: publicBet(result) });
+      return sendJSON(response, 200, { ok: true, authoritative:false, result: publicBet(result) });
     }
 
     if (request.method === "POST" && request.url === "/social/leaderboard/profile") {
-      const payload = validateLeaderboardProfilePayload(await readJSON(request));
+      const user = await authStore.requireUser(authorizationBearer(request));
+      const payload = validateLeaderboardProfilePayload({...await readJSON(request),userRecordName:user.id});
       const result = await betSettlementStore.syncProfile(payload);
       return sendJSON(response, 200, { ok: true, result: publicLeaderboardProfile(result) });
     }
@@ -328,7 +368,8 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && new URL(request.url, "http://localhost").pathname === "/social/leaderboard") {
       const url = new URL(request.url, "http://localhost");
       const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
-      const currentUserRecordName = optionalString(url.searchParams.get("userRecordName")) ?? "";
+      const bearer=authorizationBearer(request);
+      const currentUserRecordName = bearer ? (await authStore.requireUser(bearer)).id : "";
       const rawSeason = url.searchParams.get("season");
       if (rawSeason !== null && !/^\d{4}$/.test(rawSeason)) return sendJSON(response, 400, { ok: false, error: "Invalid season" });
       const season = rawSeason === null ? null : Number(rawSeason);
@@ -336,14 +377,14 @@ const server = http.createServer(async (request, response) => {
         limit: Number.isInteger(limit) ? limit : 50,
         currentUserRecordName, season
       });
-      return sendJSON(response, 200, { ok: true, leaderboard });
+      return sendJSON(response, 200, { ok: true, authoritative:false, source:"legacy-unverified", leaderboard });
     }
 
     if (request.method === "POST" && request.url === "/social/bets/settle") {
       const actorRole = authorizeModerator(request);
       const payload = validateBetSettlementPayload(await readJSON(request), actorRole);
       const result = await betSettlementStore.settle(payload);
-      return sendJSON(response, 200, { ok: true, result: publicBet(result) });
+      return sendJSON(response, 200, { ok: true, authoritative:false, result: publicBet(result) });
     }
 
     if (request.method === "POST" && request.url === "/ingest/snapshot") {

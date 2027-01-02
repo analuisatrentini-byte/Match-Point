@@ -22,6 +22,14 @@ struct AccountAuthService {
         static let sessionExpiresAt = "match-point.account.session-expires-at"
     }
 
+    private static let sessionKeychain = KeychainSecretStore(service: "match-point.account")
+    private static let sessionAccount = "backend-session"
+    private struct StoredSession: Codable {
+        let token: String
+        let expiresAt: String
+        let origin: String
+    }
+
     private struct Envelope: Decodable {
         let ok: Bool
         let result: AccountAuthSession
@@ -142,7 +150,7 @@ struct AccountAuthService {
         let (data, response) = try await urlSession.data(for: request)
         try Self.validate(response: response, data: data)
         let session = try JSONDecoder().decode(Envelope.self, from: data).result
-        Self.saveSession(session)
+        Self.saveSession(session, endpoint: url)
         return session
     }
 
@@ -151,32 +159,61 @@ struct AccountAuthService {
         return baseURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
     }
 
+    static var competitionBaseURL: URL? { baseURL() }
+
     private static func baseURL() -> URL? {
+        #if MATCH_TIME_AUDIT_STAGING
+        return URL(string: "https://match-time-ranking-staging.onrender.com")
+        #else
         let raw = UserDefaults.standard.string(forKey: DefaultsKey.backendURL)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard var components = URLComponents(string: raw), components.scheme == "https", components.host?.isEmpty == false else {
             return nil
         }
         components.path = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard components.user == nil, components.password == nil else { return nil }
+        components.query = nil
+        components.fragment = nil
         return components.url
+        #endif
     }
 
-    private static func saveSession(_ session: AccountAuthSession) {
-        let defaults = UserDefaults.standard
-        defaults.set(session.token, forKey: DefaultsKey.sessionToken)
-        defaults.set(session.expiresAt, forKey: DefaultsKey.sessionExpiresAt)
+    private static func origin(_ url: URL) -> String? {
+        guard url.scheme == "https", let host = url.host?.lowercased(), url.user == nil, url.password == nil else { return nil }
+        return "https://\(host):\(url.port ?? 443)"
+    }
+
+    private static func saveSession(_ session: AccountAuthSession, endpoint: URL) {
+        guard let scopedOrigin = origin(endpoint),
+              let data = try? JSONEncoder().encode(StoredSession(token: session.token, expiresAt: session.expiresAt, origin: scopedOrigin)),
+              let raw = String(data: data, encoding: .utf8) else { return }
+        guard sessionKeychain.write(raw, account: sessionAccount) else { return }
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionToken)
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionExpiresAt)
+    }
+
+    static func sessionAuthorization(for url: URL) -> String? {
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionToken)
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionExpiresAt)
+        guard let raw = sessionKeychain.read(account: sessionAccount),
+              let session = try? JSONDecoder().decode(StoredSession.self, from: Data(raw.utf8)),
+              origin(url) == session.origin else { return nil }
+        let dateFormatter = ISO8601DateFormatter()
+        dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let expiry = dateFormatter.date(from: session.expiresAt) ?? ISO8601DateFormatter().date(from: session.expiresAt)
+        guard let expiry, expiry > .now else { return nil }
+        return "Bearer \(session.token)"
     }
 
     static var sessionToken: String? {
-        UserDefaults.standard.string(forKey: DefaultsKey.sessionToken)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty
+        guard let base = baseURL(), let authorization = sessionAuthorization(for: base) else { return nil }
+        return String(authorization.dropFirst(7))
     }
 
     static func clearSession() {
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: DefaultsKey.sessionToken)
-        defaults.removeObject(forKey: DefaultsKey.sessionExpiresAt)
+        sessionKeychain.delete(account: sessionAccount)
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionToken)
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.sessionExpiresAt)
     }
 
     private static func validate(response: URLResponse, data: Data) throws {

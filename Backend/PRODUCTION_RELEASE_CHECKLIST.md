@@ -26,3 +26,7 @@ Status: **NOT authorized for production release**. This document is a plan, not 
 8. **Rollback:** disable newly enabled flags, roll back Render to prior successful artifact, restore prior compatible app version as appropriate; additive schema may remain if compatible. A Render rollback does not revert database writes. Never drop tables or reapply old backups over users automatically. Use approved restore to isolated branch and reconciliation for any destructive recovery. Confirm cron and credentials point to intended target and stop if not.
 
 All production steps are still gated on Ana's explicit approval. Continue using the existing staging environment without new paid services.
+
+## Competitive Fan Zone follow-up
+
+See [FAN_ZONE_RELEASE.md](FAN_ZONE_RELEASE.md) for schema, endpoints, staged rollout and remaining production gates.
