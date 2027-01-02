@@ -7,7 +7,8 @@ permissions:
   contents: read
 concurrency:
   group: ranking-ios-staging
-  cancel-in-progress: false
+  # Superseded staging revisions are canceled, not reported as passed.
+  cancel-in-progress: true
 jobs:
   simulator:
     # No manual dispatch and no default-branch execution. The audit build
@@ -86,3 +87,15 @@ jobs:
           if not any('Match PointTests' in n for n in targets):
               raise SystemExit('No unit target found in test results')
           PY
+      - name: Preserve simulator audit diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-staging-audit-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/match-time-build.log
+            ${{ runner.temp }}/match-time-tests.log
+            ${{ runner.temp }}/match-time-audit-summary.json
+            ${{ runner.temp }}/match-time-audit-tests.json
+          if-no-files-found: warn
+          retention-days: 7

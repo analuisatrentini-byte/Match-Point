@@ -1,0 +1,58 @@
+name: Experiences staging audit
+on:
+  push:
+    branches:
+      - test/ranking-sync-staging-2027
+    paths:
+      - 'Experiences/**'
+      - 'Backend/package*.json'
+      - '.github/workflows/experiences-staging-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: match-time-experiences-staging
+  cancel-in-progress: true
+jobs:
+  web-and-postgres:
+    # Test-only database with no production secrets or provider API calls.
+    if: github.ref == 'refs/heads/test/ranking-sync-staging-2027'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: match_time_test
+          POSTGRES_USER: match_time_test
+          POSTGRES_PASSWORD: isolated-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U match_time_test -d match_time_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install locked backend dependencies
+        run: npm ci --prefix Backend
+      - name: Migrate disposable PostgreSQL twice
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -e
+          for pass in 1 2; do
+            docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U match_time_test -d match_time_test < Experiences/schema.sql
+            docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U match_time_test -d match_time_test < Experiences/catalog-cache.sql
+          done
+      - name: All web experience tests with original repository assets
+        working-directory: Experiences
+        env:
+          NODE_PATH: ${{ github.workspace }}/Backend/node_modules
+          MATCH_POINT_TEST_DATABASE_URL: postgresql://match_time_test:isolated-ci-only@127.0.0.1:5432/match_time_test
+          MATCH_POINT_TEST_PGLITE: '1'
+        run: |
+          node --version
+          node --test --test-timeout=120000
