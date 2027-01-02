@@ -80,18 +80,21 @@ enum UITestSeedData {
         // provider or official calendar data, and never enter production.
         if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TOURNAMENT_ART") {
             let calendar = TournamentCalendarDates.calendar
-            let year = calendar.component(.year, from: .now)
-            let venues = [
-                ("Brisbane International", "Brisbane", "Australia", 4),
-                ("Hong Kong Tennis Open", "Hong Kong", "Hong Kong", 5),
-                ("ASB Classic", "Auckland", "New Zealand", 11),
-                ("Adelaide International", "Adelaide", "Australia", 12)
+            let year = 2027
+            let venues: [(String, String, String, String, Tournament.Tour, Int, Int)] = [
+                ("Brisbane International", "Brisbane", "Australia", "Hard", .atp, 1, 4),
+                ("Hong Kong Tennis Open", "Hong Kong", "Hong Kong", "Hard", .atp, 1, 5),
+                ("ASB Classic", "Auckland", "New Zealand", "Hard", .atp, 1, 11),
+                ("Adelaide International", "Adelaide", "Australia", "Hard", .atp, 1, 12),
+                ("Dubai Tennis Championships", "Dubai", "UAE", "Hard", .wta, 2, 15),
+                ("Charleston Open", "Charleston", "USA", "Clay", .wta, 4, 5),
+                ("Stuttgart BOSS Open", "Stuttgart", "Germany", "Grass", .atp, 6, 7)
             ]
             for (index, venue) in venues.enumerated() {
-                guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: venue.3)),
+                guard let start = calendar.date(from: DateComponents(year: year, month: venue.5, day: venue.6)),
                       let end = calendar.date(byAdding: .day, value: 6, to: start) else { continue }
                 context.insert(Tournament(externalKey: "ui-stadium-\(index)", name: venue.0,
-                    city: venue.1, country: venue.2, surface: "Hard", tour: .atp,
+                    city: venue.1, country: venue.2, surface: venue.3, tour: venue.4,
                     startDate: start, endDate: end))
             }
         }

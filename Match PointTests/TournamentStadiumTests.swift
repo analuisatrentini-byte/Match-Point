@@ -42,14 +42,45 @@ struct TournamentStadiumTests {
         #expect(TournamentCardMetadata.CalendarStatus.resolve(start: end, end: start, now: start, calendar: calendar) == .unconfirmed)
     }
 
+    @Test func rotatingVenuesAndDistinctSurfacesResolveCorrectly() {
+        #expect(TournamentStadium.resolve(name: "National Bank Open", city: "Toronto", surface: "Hard", year: 2027, tour: "ATP") == .toronto)
+        #expect(TournamentStadium.resolve(name: "National Bank Open", city: "Montréal", surface: "Hard", year: 2027, tour: "WTA") == .montreal)
+        #expect(TournamentStadium.resolve(name: "National Bank Open", city: "Toronto", surface: "Hard", year: 2027, tour: "WTA") == nil)
+        #expect(TournamentStadium.resolve(name: "Rogers Cup", city: "", surface: "Hard", year: 2026, tour: "WTA") == .toronto)
+        #expect(TournamentStadium.resolve(name: "National Bank Open", city: "", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "ATP Stuttgart", city: "Stuttgart", surface: "Grass", year: 2027) == .stuttgartGrass)
+        #expect(TournamentStadium.resolve(name: "WTA Stuttgart", city: "Stuttgart", surface: "Indoor clay", year: 2027) == .stuttgartClay)
+        #expect(TournamentStadium.resolve(name: "Stuttgart", city: "Stuttgart", surface: "Unknown", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "WTA Stuttgart", city: "Stuttgart", surface: "Grass", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "United Cup", city: "Perth / Sydney", surface: "Hard", year: 2027)?.assetNames == ["StadiumPerth", "StadiumSydney"])
+        #expect(TournamentStadium.resolve(name: "United Cup", city: "Sydney", surface: "Hard", year: 2027) == .sydney)
+        #expect(TournamentStadium.resolve(name: "Laver Cup", city: "Los Angeles", surface: "Hard", year: 2027) == .laverLA)
+        #expect(TournamentStadium.resolve(name: "Laver Cup", city: "London", surface: "Hard", year: 2026) == .laverLondon)
+        #expect(TournamentStadium.resolve(name: "Laver Cup", city: "London", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "WTA Finals", city: "Charlotte", surface: "Indoor hard", year: 2027) == .charlotte)
+        #expect(TournamentStadium.resolve(name: "Next Gen ATP Finals", city: "", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "WTA Manila", city: "Manila", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "SP Open", city: "São Paulo", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "WTA 125 Austin", city: "Austin", surface: "Hard", year: 2027) == nil)
+    }
+
+    @Test func expandedMainCircuitAliasesRemainSelective() {
+        for name in ["ATP Lyon", "WTA Ostrava", "WTA 250 Memphis", "United Cup", "Laver Cup", "National Bank Open", "Transylvania Open"] {
+            #expect(Tournament.isMainCircuitEventName(name, tour: "WTA"))
+        }
+        #expect(!Tournament.isMainCircuitEventName("WTA 125 Austin", tour: "WTA"))
+        #expect(!Tournament.isMainCircuitEventName("ATP Lyon Challenger", tour: "ATP"))
+    }
+
     @Test func allEditorialAssetsAreBundledAndDistinct() throws {
         var names = Set<String>()
-        for venue in TournamentStadium.allCases {
+        for venue in TournamentStadium.allCases where venue != .unitedCupBoth {
             #expect(names.insert(venue.assetName).inserted)
             let image = try #require(UIImage(named: venue.assetName))
             #expect(image.size.width > 100)
             #expect(image.size.height > 100)
         }
-        #expect(names.count == 18)
+        #expect(names.count == 94)
+        #expect(Set(TournamentStadium.unitedCupBoth.assetNames).isSubset(of: names))
     }
 }

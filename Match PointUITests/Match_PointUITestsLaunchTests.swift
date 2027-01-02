@@ -10,7 +10,14 @@ import XCTest
 final class Match_PointUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
+        #if MATCH_TIME_AUDIT_STAGING
+        // The scaffold otherwise repeats this identical smoke test for the
+        // entire product of supported languages, themes and text sizes.
+        // Staging still runs every functional XCTest and explicit visual cases.
+        false
+        #else
         true
+        #endif
     }
 
     override func setUpWithError() throws {

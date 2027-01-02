@@ -193,6 +193,13 @@ struct ToursView: View {
         )
         .refreshable { if !isSyncing { await runAutoSync() } }
         .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TOURNAMENT_ART") {
+                selectedYear = 2027
+                // Deterministic presentation fixture: no network data replaces this scenario.
+                return
+            }
+            #endif
             guard AutoSyncTracker.shouldSync(.tournaments), !isSyncing else { return }
             await runAutoSync()
         }

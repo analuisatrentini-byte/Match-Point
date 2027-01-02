@@ -151,6 +151,8 @@ final class Tournament {
 
         let rejectedTerms = [
             "challenger",
+            "wta 125",
+            "wta125",
             "itf",
             "utr",
             "exhibition",
@@ -203,7 +205,26 @@ final class Tournament {
             "queen", "rio de janeiro", "rome", "rotterdam", "san diego",
             "santiago", "seoul", "shanghai", "stockholm", "stuttgart",
             "tokyo", "toronto", "umag", "vienna", "washington", "wuhan",
-            "zhengzhou"
+            "zhengzhou",
+            "montpellier", "bucharest", "bucuresti", "rosmalen", "hertogenbosch",
+            "winston-salem", "winston salem", "almaty", "lyon", "brussels", "bruxelles",
+            "hobart", "abu dhabi", "cluj", "ostrava", "merida", "austin", "bogota",
+            "linz", "rouen", "rabat", "strasbourg", "bad homburg", "athens", "iasi",
+            "memphis", "monterrey", "guadalajara", "sao paulo", "singapore",
+            "guangzhou", "manila", "united cup", "laver cup", "atp finals",
+            "wta finals", "davis cup", "billie jean king cup", "next gen finals",
+            "abn amro open", "argentina open", "qatar exxonmobil open",
+            "qatar totalenergies open", "rio open", "abierto mexicano telcel",
+            "chile open", "tiriac open", "grand prix hassan ii", "bmw open",
+            "libema open", "boss open", "nordea open", "swiss open",
+            "croatia open", "generali open", "citi dc open", "national bank open",
+            "canadian open", "canada masters", "rogers cup", "japan open",
+            "pan pacific open", "china open", "grand prix auvergne rhone alpes",
+            "swiss indoors", "erste bank open", "european open", "transylvania open",
+            "atx open", "copa colsanitas", "upper austria ladies",
+            "porsche tennis grand prix", "sp open", "korea open", "japan women", "qatar open", "mexican open", "romanian open",
+            "austrian open", "mifel tennis open", "nordic open", "morocco open",
+            "philippine women", "open occitanie"
         ]
         return mainTourNames.contains { normalized.contains($0) }
     }

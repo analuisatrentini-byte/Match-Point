@@ -43,7 +43,7 @@ struct TournamentStadiumCard: View {
                     details
                     if let stadium {
                         artwork(stadium)
-                            .frame(width: tournament.isMajor ? 124 : 112)
+                            .frame(width: tournament.isMajor ? 124 : 116)
                             .accessibilityHidden(true)
                     }
                 }
@@ -146,11 +146,15 @@ struct TournamentStadiumCard: View {
     }
 
     private func artwork(_ venue: TournamentStadium) -> some View {
-        Image(venue.assetName)
-            .resizable()
-            .scaledToFit()
-            .shadow(color: .black.opacity(0.44), radius: 5, x: 2, y: 5)
-            .accessibilityHidden(true)
+        VStack(spacing: 2) {
+            ForEach(venue.assetNames, id: \.self) { name in
+                Image(name)
+                    .resizable()
+                    .scaledToFit()
+                    .shadow(color: .black.opacity(0.44), radius: 5, x: 2, y: 5)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private struct SurfacePalette {

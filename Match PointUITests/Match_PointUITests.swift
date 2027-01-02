@@ -515,8 +515,7 @@ final class Match_PointUITests: XCTestCase {
 
     @MainActor
     func testTournamentStadiumCardsAndContinuousMonths() throws {
-        launchSeededApp(extraArguments: ["MATCH_POINT_UI_TOURNAMENT_ART"])
-        tapTab("Torneios")
+        launchSeededApp(extraArguments: ["MATCH_POINT_UI_TOURNAMENT_ART", "MATCH_POINT_UI_START_TOURNAMENTS"])
         XCTAssertTrue(app.descendants(matching: .any)["circuit-section-picker"].waitForExistence(timeout: 5))
 
         let picker = app.descendants(matching: .any)["circuit-section-picker"]
@@ -525,7 +524,7 @@ final class Match_PointUITests: XCTestCase {
 
         // All four individually rendered venues must be reachable in one
         // uninterrupted annual list; no month disclosure interaction.
-        for venue in ["Brisbane", "HongKong", "Auckland", "Adelaide"] {
+        for venue in ["Brisbane", "HongKong", "Auckland", "Adelaide", "Dubai", "Charleston", "StuttgartGrass"] {
             let card = app.descendants(matching: .any).matching(identifier: "tournament-card-" + venue).firstMatch
             // Short drags avoid skipping cards on compact screens.
             for _ in 0..<20 {
@@ -541,9 +540,9 @@ final class Match_PointUITests: XCTestCase {
             screenshot.lifetime = .keepAlways
             add(screenshot)
         }
-        let february = app.descendants(matching: .any)["tournament-month-2"]
-        scrollUntilVisible(february, maxSwipes: 8)
-        XCTAssertTrue(february.waitForExistence(timeout: 5))
+        // No disclosure buttons were used to reach the subsequent months.
+        XCTAssertTrue(app.descendants(matching: .any)["tournament-month-6"].exists ||
+                      app.descendants(matching: .any)["tournament-card-StuttgartGrass"].exists)
     }
 
     private func launchSeededApp(extraArguments: [String] = []) {

@@ -19,7 +19,7 @@ jobs:
     # is explicitly compiled to use the staging backend, not production.
     if: github.ref == 'refs/heads/test/ranking-sync-staging-2027' && github.event_name == 'push'
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -50,11 +50,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MATCH_TIME_AUDIT_STAGING' \
             2>&1 | tee "$RUNNER_TEMP/match-time-build.log"
       - name: Execute complete iOS unit and interface test plan
+        timeout-minutes: 55
         run: |
           set -o pipefail
           xcodebuild test -project "Match Point.xcodeproj" -scheme "Ranking Staging" \
             -destination "platform=iOS Simulator,id=$AUDIT_SIMULATOR" \
             -derivedDataPath "$RUNNER_TEMP/match-time-audit-derived" \
+            -testLanguage pt-BR -testRegion BR \
             -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
             -resultBundlePath "$RUNNER_TEMP/match-time-audit.xcresult" \
             CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MATCH_TIME_AUDIT_STAGING' \

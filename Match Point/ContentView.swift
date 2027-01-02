@@ -146,6 +146,10 @@ struct ContentView: View {
         if arguments.contains("MATCH_POINT_UI_START_MATCHES") {
             selectedTab = .matches
             didApplyInitialTab = true
+        } else if arguments.contains("MATCH_POINT_UI_START_TOURNAMENTS") {
+            UserDefaults.standard.set(CircuitView.Section.tours.rawValue, forKey: CircuitView.selectedSectionStorageKey)
+            selectedTab = .circuit
+            didApplyInitialTab = true
         } else if arguments.contains("MATCH_POINT_UI_START_PROFILE") {
             selectedTab = .profile
             didApplyInitialTab = true

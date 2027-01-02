@@ -1,0 +1,122 @@
+name: Tournament cards visual staging
+on:
+  push:
+    branches: [test/ranking-sync-staging-2027]
+    paths:
+      - 'Match Point/**'
+      - 'Match PointTests/TournamentStadiumTests.swift'
+      - 'Match PointUITests/**'
+      - 'Match Point.xcodeproj/**'
+      - '.github/workflows/tournament-visual-staging.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tournament-visual-staging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  visual:
+    if: github.ref == 'refs/heads/test/ranking-sync-staging-2027' && github.event_name == 'push'
+    name: Visual evidence (${{ matrix.appearance }})
+    runs-on: macos-26
+    timeout-minutes: 37
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: [light, dark]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Select and boot available iPhone
+        run: |
+          set -e
+          df -h "$RUNNER_TEMP"
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - <<'PY'
+          import json, os
+          devices = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'devices.json')))['devices']
+          models = [(runtime, d) for runtime, rows in devices.items() if '.iOS-' in runtime for d in rows if d['isAvailable'] and d['name'].startswith('iPhone')]
+          if not models: raise SystemExit('No iPhone runtime')
+          runtime, device = sorted(models, key=lambda x: (x[0], 'iPhone 17' in x[1]['name']), reverse=True)[0]
+          print(runtime, device['name'])
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('AUDIT_SIMULATOR=' + device['udid'] + '\n')
+          PY
+      - name: Build app, widget and focused test targets
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project "Match Point.xcodeproj" -scheme "Ranking Staging" \
+            -destination "platform=iOS Simulator,id=$AUDIT_SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/tournament-visual-derived" \
+            CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) MATCH_TIME_AUDIT_STAGING' \
+            2>&1 | tee "$RUNNER_TEMP/tournament-build.log"
+      - name: Capture actual simulator app before XCTest
+        timeout-minutes: 8
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/tournament-direct-screenshots"
+          xcrun simctl boot "$AUDIT_SIMULATOR" || xcrun simctl bootstatus "$AUDIT_SIMULATOR" -b
+          xcrun simctl bootstatus "$AUDIT_SIMULATOR" -b
+          xcrun simctl ui "$AUDIT_SIMULATOR" appearance "${{ matrix.appearance }}"
+          APP="$RUNNER_TEMP/tournament-visual-derived/Build/Products/Debug-iphonesimulator/Match Point.app"
+          test -d "$APP"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$AUDIT_SIMULATOR" "$APP"
+          xcrun simctl launch "$AUDIT_SIMULATOR" "$BUNDLE_ID" \
+            -AppleLanguages '(pt-BR)' -AppleLocale pt_BR \
+            MATCH_POINT_UI_TESTING MATCH_POINT_UI_RESET MATCH_POINT_UI_COMPLETE_ONBOARDING \
+            MATCH_POINT_UI_SEED_DATA MATCH_POINT_UI_TOURNAMENT_ART MATCH_POINT_UI_START_TOURNAMENTS
+          sleep 10
+          xcrun simctl io "$AUDIT_SIMULATOR" screenshot "$RUNNER_TEMP/tournament-direct-screenshots/start.png"
+          xcrun simctl terminate "$AUDIT_SIMULATOR" "$BUNDLE_ID"
+      - name: Preserve initial screenshot and build log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tournament-direct-${{ matrix.appearance }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/tournament-build.log
+            ${{ runner.temp }}/tournament-direct-screenshots/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run stadium resolver, bundled-asset and native card tests
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcrun simctl ui "$AUDIT_SIMULATOR" appearance "${{ matrix.appearance }}"
+          xcodebuild test-without-building -project "Match Point.xcodeproj" -scheme "Ranking Staging" \
+            -destination "platform=iOS Simulator,id=$AUDIT_SIMULATOR" \
+            -derivedDataPath "$RUNNER_TEMP/tournament-visual-derived" \
+            -testLanguage pt-BR -testRegion BR -parallel-testing-enabled NO \
+            -only-testing:"Match PointTests/TournamentStadiumTests" \
+            -only-testing:"Match PointUITests/Match_PointUITests/testTournamentStadiumCardsAndContinuousMonths" \
+            -resultBundlePath "$RUNNER_TEMP/tournament-visual.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/tournament-focused-tests.log"
+      - name: Export focused test results and screenshots
+        if: always()
+        run: |
+          set -e
+          B="$RUNNER_TEMP/tournament-visual.xcresult"
+          test -f "$B/Info.plist"
+          xcrun xcresulttool get test-results summary --path "$B" --format json > "$RUNNER_TEMP/tournament-focused-summary.json"
+          xcrun xcresulttool get test-results tests --path "$B" --format json > "$RUNNER_TEMP/tournament-focused-tests.json"
+          xcrun xcresulttool export attachments --path "$B" --output-path "$RUNNER_TEMP/tournament-focused-screenshots"
+          cat "$RUNNER_TEMP/tournament-focused-summary.json"
+          python3 - <<'PY'
+          import json, os
+          s = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'tournament-focused-summary.json')))
+          if s.get('passedTests', 0) < 8 or s.get('failedTests', 0) or s.get('skippedTests', 0):
+              raise SystemExit('Focused UI/asset tests not all established')
+          PY
+      - name: Preserve native screenshot attachments and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tournament-focused-${{ matrix.appearance }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/tournament-focused-tests.log
+            ${{ runner.temp }}/tournament-focused-summary.json
+            ${{ runner.temp }}/tournament-focused-tests.json
+            ${{ runner.temp }}/tournament-focused-screenshots/
+          if-no-files-found: warn
+          retention-days: 14
