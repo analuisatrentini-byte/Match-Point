@@ -76,6 +76,25 @@ enum UITestSeedData {
 
         [alcaraz, sinner, bia, iga].forEach(context.insert)
         context.insert(tournament)
+        // Explicit UI-test-only scenario. These dates are fixtures, not
+        // provider or official calendar data, and never enter production.
+        if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TOURNAMENT_ART") {
+            let calendar = TournamentCalendarDates.calendar
+            let year = calendar.component(.year, from: .now)
+            let venues = [
+                ("Brisbane International", "Brisbane", "Australia", 4),
+                ("Hong Kong Tennis Open", "Hong Kong", "Hong Kong", 5),
+                ("ASB Classic", "Auckland", "New Zealand", 11),
+                ("Adelaide International", "Adelaide", "Australia", 12)
+            ]
+            for (index, venue) in venues.enumerated() {
+                guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: venue.3)),
+                      let end = calendar.date(byAdding: .day, value: 6, to: start) else { continue }
+                context.insert(Tournament(externalKey: "ui-stadium-\(index)", name: venue.0,
+                    city: venue.1, country: venue.2, surface: "Hard", tour: .atp,
+                    startDate: start, endDate: end))
+            }
+        }
         context.insert(live)
         context.insert(upcoming)
         context.insert(completed)

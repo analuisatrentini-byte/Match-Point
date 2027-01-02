@@ -133,10 +133,13 @@ struct ToursView: View {
                     } else {
                         ForEach(rows) { t in
                             NavigationLink(destination: TournamentDetailView(tournament: t)) {
-                                tournamentCard(t)
+                                TournamentStadiumCard(tournament: t)
                             }
                             .buttonStyle(.plain)
-                            .tournamentCardRow()
+                            .accessibilityIdentifier("tournament-card-" + (TournamentStadium.forTournament(t)?.rawValue ?? "unillustrated"))
+                            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                             .favoriteSwipeAction(isFavorite: t.isFavorite) {
                                 let willFavorite = !t.isFavorite
                                 t.isFavorite.toggle()
@@ -166,7 +169,10 @@ struct ToursView: View {
                     }
                 } header: {
                     Text(TournamentCalendarDates.calendar.monthSymbols[month - 1])
-                        .font(.headline)
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(Color.white)
+                        .textCase(nil)
+                        .accessibilityIdentifier("tournament-month-\(month)")
                 }
             }
         }
@@ -239,64 +245,6 @@ struct ToursView: View {
         )
     }
 
-    private func tournamentCard(_ tournament: Tournament) -> some View {
-        let dateRange = "\(TournamentCalendarDates.format(tournament.startDate, template: "MMMd"))–\(TournamentCalendarDates.format(tournament.endDate, template: "MMMd"))"
-
-        return HStack(alignment: .top, spacing: 14) {
-            VStack(spacing: 4) {
-                Text(TournamentCalendarDates.format(tournament.startDate, template: "MMM"))
-                    .font(.caption2.weight(.heavy))
-                    .foregroundStyle(Color.readableSecondary)
-                    .textCase(.uppercase)
-                Text(TournamentCalendarDates.format(tournament.startDate, template: "d"))
-                    .font(.title3.monospacedDigit().weight(.heavy))
-            }
-            .frame(width: 48, height: 54)
-            .background(Color.cardOverlaySoft)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(tournament.name)
-                        .font(.headline.weight(.semibold))
-                        .lineLimit(2)
-                    if tournament.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.yellow)
-                    }
-                    Spacer(minLength: 0)
-                    Text(tournament.tour == .atp ? "ATP" : "WTA")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.14), in: Capsule())
-                }
-
-                Label("\(displayCity(for: tournament)), \(displayCountry(for: tournament))", systemImage: "mappin.and.ellipse")
-                    .font(.caption)
-                    .foregroundStyle(Color.readableSecondary)
-                    .lineLimit(1)
-
-                HStack(spacing: 8) {
-                    tournamentPill(displaySurface(for: tournament), systemImage: "circle.grid.2x2.fill")
-                    tournamentPill(dateRange, systemImage: "calendar")
-                }
-            }
-        }
-    }
-
-    private func tournamentPill(_ text: String, systemImage: String) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(Color.readableSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.cardOverlaySoft, in: Capsule())
-            .lineLimit(1)
-    }
-
     private var filteredTournaments: [Tournament] {
         tournaments.filter { t in
             guard t.isMainCircuitEvent else { return false }
@@ -318,18 +266,6 @@ struct ToursView: View {
             }
             return TournamentCalendarDates.overlaps(t.startDate, t.endDate, year: selectedYear, month: month)
         }
-    }
-
-    private func displayCity(for tournament: Tournament) -> String {
-        tournament.city == "TBD" ? "City TBA" : tournament.city
-    }
-
-    private func displayCountry(for tournament: Tournament) -> String {
-        tournament.country == "TBD" ? "Country TBA" : tournament.country
-    }
-
-    private func displaySurface(for tournament: Tournament) -> String {
-        tournament.surface == "Unknown" ? "Superfície a confirmar" : tournament.surface
     }
 
     @MainActor

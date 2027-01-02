@@ -168,6 +168,12 @@ final class Tournament {
 
         let explicitTierTerms = [
             "grand slam",
+            "asb classic",
+            "bnp paribas open",
+            "terra wortmann open",
+            "hsbc championships",
+            "roland-garros",
+            "monte-carlo",
             "australian open",
             "roland garros",
             "french open",

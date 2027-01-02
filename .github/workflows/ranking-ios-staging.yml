@@ -91,6 +91,12 @@ jobs:
           if not any('Match PointTests' in n for n in targets):
               raise SystemExit('No unit target found in test results')
           PY
+      - name: Export simulator screenshot attachments
+        if: always()
+        run: |
+          if test -d "$RUNNER_TEMP/match-time-audit.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/match-time-audit.xcresult" --output-path "$RUNNER_TEMP/match-time-screenshots"
+          fi
       - name: Preserve simulator audit diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -101,5 +107,6 @@ jobs:
             ${{ runner.temp }}/match-time-tests.log
             ${{ runner.temp }}/match-time-audit-summary.json
             ${{ runner.temp }}/match-time-audit-tests.json
+            ${{ runner.temp }}/match-time-screenshots/
           if-no-files-found: warn
           retention-days: 7

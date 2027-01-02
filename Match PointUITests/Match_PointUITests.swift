@@ -513,6 +513,39 @@ final class Match_PointUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testTournamentStadiumCardsAndContinuousMonths() throws {
+        launchSeededApp(extraArguments: ["MATCH_POINT_UI_TOURNAMENT_ART"])
+        tapTab("Torneios")
+        XCTAssertTrue(app.descendants(matching: .any)["circuit-section-picker"].waitForExistence(timeout: 5))
+
+        let picker = app.descendants(matching: .any)["circuit-section-picker"]
+        let toursSegment = picker.buttons["Torneios"]
+        if toursSegment.exists && toursSegment.isHittable { toursSegment.tap() }
+
+        // All four individually rendered venues must be reachable in one
+        // uninterrupted annual list; no month disclosure interaction.
+        for venue in ["Brisbane", "HongKong", "Auckland", "Adelaide"] {
+            let card = app.descendants(matching: .any).matching(identifier: "tournament-card-" + venue).firstMatch
+            // Short drags avoid skipping cards on compact screens.
+            for _ in 0..<20 {
+                if card.exists && card.isHittable { break }
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+                start.press(forDuration: 0.05, thenDragTo: end)
+            }
+            XCTAssertTrue(card.waitForExistence(timeout: 5), "Missing venue card: " + venue)
+            XCTAssertTrue(card.isHittable, "Venue card not visible: " + venue)
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "TournamentCards-" + venue
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+        let february = app.descendants(matching: .any)["tournament-month-2"]
+        scrollUntilVisible(february, maxSwipes: 8)
+        XCTAssertTrue(february.waitForExistence(timeout: 5))
+    }
+
     private func launchSeededApp(extraArguments: [String] = []) {
         launch(resetOnboarding: true, completeOnboarding: true, seedData: true, extraArguments: extraArguments)
     }

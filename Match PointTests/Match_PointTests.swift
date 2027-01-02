@@ -3856,7 +3856,7 @@ struct Match_PointTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let firstEnvelope = try decoder.decode(APIEnvelope<[APITournament]>.self, from: Data(firstJSON.utf8))
-        let firstDTO = try #require((firstEnvelope.result ?? []).first.compactMap(TournamentDTO.init))
+        let firstDTO = try #require((firstEnvelope.result ?? []).first.flatMap { TournamentDTO(from: $0) })
         _ = Tournament.upsert(from: firstDTO, in: context)
         try context.save()
 
@@ -3879,7 +3879,7 @@ struct Match_PointTests {
         }
         """
         let secondEnvelope = try decoder.decode(APIEnvelope<[APITournament]>.self, from: Data(secondJSON.utf8))
-        let secondDTO = try #require((secondEnvelope.result ?? []).first.compactMap(TournamentDTO.init))
+        let secondDTO = try #require((secondEnvelope.result ?? []).first.flatMap { TournamentDTO(from: $0) })
         _ = Tournament.upsert(from: secondDTO, in: context)
         try context.save()
 
