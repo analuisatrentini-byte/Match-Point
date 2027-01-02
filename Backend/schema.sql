@@ -208,3 +208,48 @@ CREATE TABLE IF NOT EXISTS fan_awards (
     FOREIGN KEY(contest_id,user_id) REFERENCES fan_submissions(contest_id,user_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS fan_awards_user_idx ON fan_awards(user_id);
+
+-- Verification challenges and account-scoped throttling share Postgres across
+-- instances. Unverified legacy email accounts are not silently promoted.
+ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS auth_email_verification (
+    user_id TEXT PRIMARY KEY REFERENCES auth_users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    issued_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 6)
+);
+CREATE TABLE IF NOT EXISTS auth_account_throttle (
+    user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    window_start TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    attempts INTEGER NOT NULL CHECK (attempts > 0),
+    PRIMARY KEY(user_id,purpose)
+);
+
+-- Corrections retain the original awards and the exact previous result.
+-- Signed ledger deltas carry an immutable event key, making replay harmless.
+CREATE TABLE IF NOT EXISTS fan_outcome_corrections (
+    contest_id TEXT NOT NULL REFERENCES fan_contests(id),
+    correction_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    previous_outcome TEXT NOT NULL,
+    previous_evidence TEXT NOT NULL,
+    corrected_outcome TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(contest_id,correction_id),
+    FOREIGN KEY(contest_id,question_id) REFERENCES fan_outcomes(contest_id,question_id)
+);
+CREATE TABLE IF NOT EXISTS fan_award_adjustments (
+    contest_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    event_key TEXT NOT NULL,
+    award_key TEXT NOT NULL,
+    delta INTEGER NOT NULL CHECK (delta <> 0 AND delta BETWEEN -10000 AND 10000),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(contest_id,user_id,event_key,award_key),
+    FOREIGN KEY(contest_id,user_id) REFERENCES fan_submissions(contest_id,user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS fan_adjustments_user_idx ON fan_award_adjustments(user_id);

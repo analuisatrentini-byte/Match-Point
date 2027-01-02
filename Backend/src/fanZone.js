@@ -109,12 +109,19 @@ export class FanZoneStore {
     });
   }
   async contests(season) {
-    const r=await this.pool.query("SELECT * FROM fan_contests WHERE season=$1 ORDER BY starts_on,id",[seasonValue(season)]);
+    const r=await this.pool.query("SELECT *,locks_at<=clock_timestamp() AS locked FROM fan_contests WHERE season=$1 ORDER BY starts_on,id",[seasonValue(season)]);
     return r.rows.map(present);
   }
   async ownSubmission(userId, id) {
     check(key(id),"Invalid contest ID");
-    const r=await this.pool.query("SELECT choices,version,updated_at FROM fan_submissions WHERE contest_id=$1 AND user_id=$2",[id,userId]);
+    // One statement/snapshot, no cross-device mixture of revision/results.
+    const r=await this.pool.query(`SELECT s.choices,s.version,s.updated_at,c.locks_at<=clock_timestamp() AS locked,
+      COALESCE((SELECT jsonb_object_agg(question_id,outcome) FROM fan_outcomes WHERE contest_id=c.id AND c.locks_at<=clock_timestamp()),'{}'::jsonb) AS outcomes,
+      COALESCE((SELECT SUM(points) FROM (
+        SELECT points FROM fan_awards WHERE contest_id=c.id AND user_id=s.user_id
+        UNION ALL SELECT delta FROM fan_award_adjustments WHERE contest_id=c.id AND user_id=s.user_id
+      ) a),0)::int AS points
+      FROM fan_submissions s JOIN fan_contests c ON c.id=s.contest_id WHERE c.id=$1 AND s.user_id=$2`,[id,userId]);
     return r.rows[0]??null;
   }
   async submit(userId,id,body) {
@@ -122,6 +129,8 @@ export class FanZoneStore {
     return transaction(this.pool,async db=>{
       const c=(await db.query("SELECT * FROM fan_contests WHERE id=$1 FOR UPDATE",[id])).rows[0];
       if(!c) throw error(404,"Contest unavailable");
+      const eligible=(await db.query("SELECT provider,email_verified_at FROM auth_users WHERE id=$1",[userId])).rows[0];
+      if(!eligible || (eligible.provider!=="apple" && !eligible.email_verified_at)) throw error(403,"Verify your email before entering the competition");
       const choices=validateChoices(c,body);
       const old=(await db.query("SELECT * FROM fan_submissions WHERE contest_id=$1 AND user_id=$2",[id,userId])).rows[0];
       // Idempotent exact replay, including an interrupted request after lock.
@@ -149,33 +158,98 @@ export class FanZoneStore {
       const before=(await db.query("SELECT * FROM fan_outcomes WHERE contest_id=$1 AND question_id=$2",[id,q.id])).rows[0];
       if(before && before.outcome!==body.outcome) throw error(409,"Conflicting outcome; audited correction required");
       await db.query("INSERT INTO fan_outcomes(contest_id,question_id,outcome,evidence) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[id,q.id,body.outcome,body.evidence]);
-      const result=await db.query("SELECT question_id,outcome FROM fan_outcomes WHERE contest_id=$1",[id]);
-      const outcomes=new Map(result.rows.map(r=>[r.question_id,r.outcome]));
-      const submissions=await db.query("SELECT user_id,choices FROM fan_submissions WHERE contest_id=$1",[id]);
-      // Unique award keys enforce idempotence even across instances; transaction
-      // rolls back the outcome too if any credit fails. No client payout.
-      let added=0;
-      for (const s of submissions.rows) {
-        const awards=earnedAwards(c,s.choices,outcomes);
-        if(!awards.length) continue;
-        const r=await db.query(`INSERT INTO fan_awards(contest_id,user_id,award_key,points)
-        SELECT $1,$2,a.key,a.points FROM unnest($3::text[],$4::integer[]) AS a(key,points)
-        ON CONFLICT DO NOTHING RETURNING award_key`,[id,s.user_id,awards.map(a=>a[0]),awards.map(a=>a[1])]);
-        added+=r.rows.length;
-      }
-      return {contestId:id,questionId:q.id,replayed:Boolean(before),awardsAdded:added};
+      const awardsAdded=before ? 0 : await reconcileAwards(db,c,"outcome:"+q.id);
+      return {contestId:id,questionId:q.id,replayed:Boolean(before),awardsAdded};
     });
   }
+  async correctOutcome(id,body) {
+    check(key(id),"Invalid contest ID");
+    fields(body,["correctionId","questionId","expectedOutcome","outcome","evidence","reason"]);
+    check(key(body.correctionId)&&key(body.questionId)&&key(body.expectedOutcome)&&key(body.outcome)&&
+      body.expectedOutcome!==body.outcome&&bounded(body.evidence,400)&&bounded(body.reason,400),"Invalid correction");
+    return transaction(this.pool,async db=>{
+      const c=(await db.query("SELECT *,locks_at<=clock_timestamp() AS locked FROM fan_contests WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if(!c) throw error(404,"Contest unavailable");
+      if(!c.locked) throw error(409,"Contest not locked");
+      const q=c.rules.questions.find(q=>q.id===body.questionId);
+      check(q&&(c.kind==="bingo"?["yes","no"].includes(body.outcome):q.options.includes(body.outcome)),"Unknown outcome");
+      const replay=(await db.query("SELECT * FROM fan_outcome_corrections WHERE contest_id=$1 AND correction_id=$2",[id,body.correctionId])).rows[0];
+      if(replay) {
+        if(replay.question_id!==body.questionId||replay.previous_outcome!==body.expectedOutcome||replay.corrected_outcome!==body.outcome||replay.evidence!==body.evidence||replay.reason!==body.reason)throw error(409,"Correction ID already used");
+        return {replayed:true,awardsAdjusted:0};
+      }
+      const before=(await db.query("SELECT outcome,evidence FROM fan_outcomes WHERE contest_id=$1 AND question_id=$2",[id,q.id])).rows[0];
+      if(!before||before.outcome!==body.expectedOutcome)throw error(409,"Outcome changed; reload evidence before correcting");
+      await db.query("INSERT INTO fan_outcome_corrections(contest_id,correction_id,question_id,previous_outcome,previous_evidence,corrected_outcome,evidence,reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",[id,body.correctionId,q.id,before.outcome,before.evidence,body.outcome,body.evidence,body.reason]);
+      await db.query("UPDATE fan_outcomes SET outcome=$3,evidence=$4 WHERE contest_id=$1 AND question_id=$2",[id,q.id,body.outcome,body.evidence]);
+      return {replayed:false,awardsAdjusted:await reconcileAwards(db,c,"correction:"+body.correctionId)};
+    });
+  }
+  async recap(season,userId) {
+    seasonValue(season);
+    const r=await this.pool.query(`WITH effective AS (
+       SELECT a.contest_id,a.user_id,a.award_key,SUM(a.points)::int AS points
+       FROM (SELECT contest_id,user_id,award_key,points FROM fan_awards UNION ALL SELECT contest_id,user_id,award_key,delta FROM fan_award_adjustments) a
+       JOIN fan_contests c ON c.id=a.contest_id WHERE c.season=$1 GROUP BY 1,2,3 HAVING SUM(a.points)>0
+      ), totals AS (SELECT user_id,SUM(points)::bigint AS points,COUNT(*)::int AS awards FROM effective GROUP BY user_id),
+      ranked AS (SELECT *,row_number() OVER(ORDER BY points DESC,awards DESC,user_id ASC)::int AS rank FROM totals)
+      SELECT COALESCE((SELECT points FROM ranked WHERE user_id=$2),0) AS points,
+        (SELECT rank FROM ranked WHERE user_id=$2) AS rank,
+        COALESCE((SELECT awards FROM ranked WHERE user_id=$2),0) AS awards,
+        (SELECT count(*)::int FROM fan_submissions s JOIN fan_contests c ON c.id=s.contest_id WHERE s.user_id=$2 AND c.season=$1) AS entries`,[season,userId]);
+    const x=r.rows[0];
+    return {season,points:Number(x.points),rank:x.rank,awards:x.awards,entries:x.entries,authoritative:true};
+  }
+
   async leaderboard(season, userId, limit=50) {
     seasonValue(season); check(Number.isInteger(limit)&&limit>=1&&limit<=100,"Invalid limit");
-    const r=await this.pool.query(`SELECT u.id,u.display_name,sum(a.points)::bigint AS points,count(*)::int AS awards
-      FROM fan_awards a JOIN fan_contests c ON c.id=a.contest_id JOIN auth_users u ON u.id=a.user_id
-      WHERE c.season=$1 GROUP BY u.id,u.display_name ORDER BY points DESC,awards DESC,u.id ASC LIMIT $2`,[season,limit]);
+    const r=await this.pool.query(`WITH effective AS (
+        SELECT a.contest_id,a.user_id,a.award_key,SUM(a.points) AS points
+        FROM (SELECT contest_id,user_id,award_key,points FROM fan_awards UNION ALL SELECT contest_id,user_id,award_key,delta FROM fan_award_adjustments) a
+        JOIN fan_contests c ON c.id=a.contest_id WHERE c.season=$1 GROUP BY 1,2,3 HAVING SUM(a.points)>0
+      ) SELECT u.id,u.display_name,sum(a.points)::bigint AS points,count(*)::int AS awards
+      FROM effective a JOIN auth_users u ON u.id=a.user_id
+      GROUP BY u.id,u.display_name ORDER BY points DESC,awards DESC,u.id ASC LIMIT $2`,[season,limit]);
     return r.rows.map((x,i)=>({rank:i+1,displayName:x.display_name,points:Number(x.points),awards:x.awards,isCurrentUser:x.id===userId}));
   }
 }
+// Reconcile against the *effective* ledger, not just original credits.
+ // One SQL batch per 5000 changes instead of one network round-trip per user.
+async function reconcileAwards(db,c,eventKey) {
+  const results=await db.query("SELECT question_id,outcome FROM fan_outcomes WHERE contest_id=$1",[c.id]);
+  const outcomes=new Map(results.rows.map(r=>[r.question_id,r.outcome]));
+  const submissions=await db.query("SELECT user_id,choices FROM fan_submissions WHERE contest_id=$1",[c.id]);
+  const existing=await db.query(`SELECT user_id,award_key,SUM(points)::int AS points
+    FROM (SELECT user_id,award_key,points FROM fan_awards WHERE contest_id=$1 UNION ALL
+      SELECT user_id,award_key,delta FROM fan_award_adjustments WHERE contest_id=$1) a GROUP BY 1,2`,[c.id]);
+  const byUser=new Map();
+  for(const row of existing.rows){if(!byUser.has(row.user_id))byUser.set(row.user_id,new Map());byUser.get(row.user_id).set(row.award_key,row.points);}
+  const initial=[],adjustments=[];
+  for(const s of submissions.rows){
+    const previous=byUser.get(s.user_id)??new Map(),desired=new Map(earnedAwards(c,s.choices,outcomes));
+    for(const award of new Set([...previous.keys(),...desired.keys()])){
+      const delta=(desired.get(award)??0)-(previous.get(award)??0);
+      if(!delta)continue;
+      (previous.has(award)?adjustments:initial).push([s.user_id,award,delta]);
+    }
+  }
+  let count=0;
+  for(let i=0;i<initial.length;i+=5000){
+    const b=initial.slice(i,i+5000);
+    const r=await db.query(`INSERT INTO fan_awards(contest_id,user_id,award_key,points)
+      SELECT $1,a.uid,a.key,a.points FROM unnest($2::text[],$3::text[],$4::integer[]) a(uid,key,points)
+      ON CONFLICT DO NOTHING RETURNING award_key`,[c.id,b.map(a=>a[0]),b.map(a=>a[1]),b.map(a=>a[2])]);count+=r.rows.length;
+  }
+  for(let i=0;i<adjustments.length;i+=5000){
+    const b=adjustments.slice(i,i+5000);
+    const r=await db.query(`INSERT INTO fan_award_adjustments(contest_id,user_id,event_key,award_key,delta)
+      SELECT $1,a.uid,$2,a.key,a.delta FROM unnest($3::text[],$4::text[],$5::integer[]) a(uid,key,delta)
+      ON CONFLICT DO NOTHING RETURNING award_key`,[c.id,eventKey,b.map(a=>a[0]),b.map(a=>a[1]),b.map(a=>a[2])]);count+=r.rows.length;
+  }
+  return count;
+}
 function dateString(v) {return typeof v==="string"?v.slice(0,10):new Date(v).toISOString().slice(0,10);}
-function present(c) {return {id:c.id,season:c.season,kind:c.kind,tour:c.tour,edition:c.edition,startsOn:dateString(c.starts_on),timeZone:c.time_zone,locksAt:new Date(c.locks_at).toISOString(),rules:c.rules,scheduleSource:c.schedule_source};}
+function present(c) {return {id:c.id,season:c.season,kind:c.kind,tour:c.tour,edition:c.edition,startsOn:dateString(c.starts_on),timeZone:c.time_zone,locksAt:new Date(c.locks_at).toISOString(),locked:Boolean(c.locked),rules:c.rules,scheduleSource:c.schedule_source};}
 function clean(s) {return {choices:s.choices,version:s.version,updated_at:s.updated_at};}
 export function authorizeFanOperator(header, token=process.env.FAN_ZONE_ADMIN_TOKEN) {
   const supplied=typeof header==="string"&&header.startsWith("Bearer ")?header.slice(7):"";

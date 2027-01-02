@@ -23,6 +23,7 @@ struct FanCompetitionView: View {
         let edition: String
         let startsOn: String
         let locksAt: String
+        let locked: Bool?
         let rules: Rules
     }
     struct Score: Decodable, Identifiable {
@@ -38,8 +39,31 @@ struct FanCompetitionView: View {
         struct Submission: Decodable {
             let version: Int
             let choices: Choice
+            let locked: Bool?
+            let outcomes: [String: String]?
+            let points: Int?
         }
         let submission: Submission?
+    }
+    struct AccountResponse: Decodable {
+        struct User: Decodable { let competitiveEligible: Bool }
+        let user: User
+    }
+    struct VerificationResponse: Decodable {
+        struct Result: Decodable { let verified: Bool }
+        let result: Result
+    }
+    struct VerificationRequest: Encodable { let code: String }
+    struct RecapResponse: Decodable {
+        struct Recap: Decodable {
+            let season: Int
+            let points: Int
+            let rank: Int?
+            let awards: Int
+            let entries: Int
+            let authoritative: Bool
+        }
+        let recap: Recap
     }
     enum Choice: Codable {
         case prediction([String: String])
@@ -80,14 +104,60 @@ struct FanCompetitionView: View {
     @State private var status: String?
     @State private var busy = false
     @State private var editorReady = false
+    @State private var eligible = false
+    @State private var accountLoaded = false
+    @State private var verificationRequested = false
+    @State private var verificationCode = ""
+    @State private var savedChoices: Choice?
+    @State private var submissionLocked = false
+    @State private var outcomes: [String: String] = [:]
+    @State private var confirmedPoints: Int?
+    @State private var recap: RecapResponse.Recap?
+
+    private var locked: Bool {
+        if submissionLocked || contest?.locked == true { return true }
+        guard let deadline = contest?.locksAt else { return true }
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = precise.date(from: deadline) ?? ISO8601DateFormatter().date(from: deadline) else { return true }
+        return date <= Date()
+    }
+
+    private func shareText(_ item: Contest, choices: Choice) -> String {
+        let labels = Dictionary(uniqueKeysWithValues: item.rules.questions.map { ($0.id, $0.label) })
+        var lines = ["Match Time · \(item.edition) · \(item.tour)"]
+        switch choices {
+        case .prediction(let values):
+            lines += item.rules.questions.compactMap { q in values[q.id].map { "\(q.label): \($0)" } }
+        case .bingo(let values):
+            lines += values.enumerated().map { index, value in
+                "\(index + 1). " + (value.map { labels[$0] ?? $0 } ?? "Livre")
+            }
+        }
+        if let confirmedPoints { lines.append("Pontos confirmados: \(confirmedPoints)") }
+        return lines.joined(separator: "\n")
+    }
 
     var body: some View {
         List {
             Section("Temporada") {
-                Stepper(String(season), value: $season, in: 2000...2200)
+                Stepper(String(season), value: $season, in: 2000...2200).disabled(busy)
                 if busy { ProgressView() }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.orange) }
                 if let status { Text(status).foregroundStyle(.secondary) }
+            }
+            if accountLoaded && !eligible {
+                Section("Verificação de conta") {
+                    Text("Confirme seu e-mail para participar das competições.")
+                    Button("Enviar código") { Task { await verifyEmail(confirm: false) } }.disabled(busy)
+                    if verificationRequested {
+                        TextField("Código de oito caracteres", text: $verificationCode)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                        Button("Confirmar código") { Task { await verifyEmail(confirm: true) } }
+                            .disabled(busy || verificationCode.count != 8)
+                    }
+                }
             }
             Section("Competições publicadas") {
                 if contests.isEmpty && !busy { Text("Nenhuma competição confirmada nesta temporada.") }
@@ -99,7 +169,7 @@ struct FanCompetitionView: View {
                             Text("\(item.edition) · \(item.tour)")
                             Text(item.kind == "bingo" ? "Tennis Bingo" : "Predictions")
                                 .font(.caption)
-                            Text("Prazo: \(item.locksAt)").font(.caption2)
+                            Text(item.locked == true ? "Encerrada" : "Prazo: \(item.locksAt)").font(.caption2)
                         }
                     }
                     .disabled(busy)
@@ -107,6 +177,9 @@ struct FanCompetitionView: View {
             }
             if let contest, editorReady {
                 Section("Sua participação") {
+                    if locked { Text("Prazo encerrado. Participação somente para consulta.").foregroundStyle(.secondary) }
+                    if let confirmedPoints { Text("Pontos confirmados: \(confirmedPoints)").font(.headline) }
+                    Group {
                     if contest.kind == "bingo" {
                         Button("Surprise Me") {
                             board = Array(contest.rules.questions.shuffled().prefix(24).map(\.id))
@@ -129,10 +202,32 @@ struct FanCompetitionView: View {
                             }
                         }
                     }
-                    Button("Salvar participação") { Task { await save(contest) } }
-                        .disabled(busy)
+                    }
+                    .disabled(busy || locked || !eligible)
+                    if !locked {
+                        Button("Salvar participação") { Task { await save(contest) } }
+                            .disabled(busy || !eligible)
+                    }
+                    if (submissionLocked || contest.locked == true), let savedChoices {
+                        ShareLink(item: shareText(contest, choices: savedChoices)) {
+                            Label("Compartilhar participação confirmada", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    if !outcomes.isEmpty {
+                        ForEach(contest.rules.questions.filter { outcomes[$0.id] != nil }) { question in
+                            LabeledContent(question.label, value: outcomes[question.id] ?? "")
+                        }
+                    }
                     Text("O servidor valida o prazo e os pontos. Marcações locais não contam para a competição.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let recap, recap.authoritative {
+                Section("Resumo competitivo da temporada") {
+                    LabeledContent("Pontos confirmados", value: String(recap.points))
+                    LabeledContent("Posição", value: recap.rank.map { "#\($0)" } ?? "Sem classificação")
+                    LabeledContent("Participações", value: String(recap.entries))
+                    LabeledContent("Pontuações válidas", value: String(recap.awards))
                 }
             }
             Section("Ranking competitivo anual") {
@@ -159,10 +254,10 @@ struct FanCompetitionView: View {
             throw APIError(message:"Backend de conta indisponível.")
         }
         let parts = path.split(separator:"?", maxSplits:1)
-        url.path = "/fan-zone/v1/" + String(parts[0])
+        url.path = path.hasPrefix("/auth/") ? String(parts[0]) : "/fan-zone/v1/" + String(parts[0])
         url.query = parts.count == 2 ? String(parts[1]) : nil
         guard let endpoint = url.url else { throw APIError(message:"Endpoint inválido.") }
-        var request = URLRequest(url:endpoint)
+        var request = URLRequest(url:endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField:"Accept")
         if authenticated {
             guard let authorization = AccountAuthService.sessionAuthorization(for:endpoint) else {
@@ -184,29 +279,43 @@ struct FanCompetitionView: View {
     }
 
     @MainActor private func load() async {
+        guard !busy else { return }
         let selected = season
         busy = true; errorMessage = nil; status = nil; contest = nil; editorReady = false
-        contests = []; scores = []
+        contests = []; scores = []; recap = nil; eligible = false; accountLoaded = false
+        verificationRequested = false; verificationCode = ""
         defer { busy = false }
         do {
             let response: ContestResponse = try await request("contests?season=\(selected)", authenticated:false)
             guard selected == season else { return }
             contests = response.contests
+            let account: AccountResponse = try await request("/auth/me")
+            guard selected == season else { return }
+            eligible = account.user.competitiveEligible
+            accountLoaded = true
             let leaderboard: LeaderResponse = try await request("leaderboard?season=\(selected)")
             guard selected == season else { return }
             scores = leaderboard.authoritative ? leaderboard.leaderboard : []
+            let recapResponse: RecapResponse = try await request("recap?season=\(selected)")
+            guard selected == season else { return }
+            recap = recapResponse.recap
         } catch { if selected == season { errorMessage = error.localizedDescription } }
     }
 
     @MainActor private func select(_ item: Contest) async {
         busy = true; errorMessage = nil; status = nil; editorReady = false
         contest = item; version = 0; picks = [:]; board = Array(repeating:"", count:24)
+        savedChoices = nil; submissionLocked = false; outcomes = [:]; confirmedPoints = nil
         defer { busy = false }
         do {
             let response: SubmissionResponse = try await request("contests/\(item.id)/submission")
             guard contest?.id == item.id else { return }
             if let submission = response.submission {
                 version = submission.version
+                savedChoices = submission.choices
+                submissionLocked = submission.locked ?? false
+                outcomes = submission.outcomes ?? [:]
+                confirmedPoints = submission.locked == true ? submission.points : nil
                 switch submission.choices {
                 case .prediction(let values): picks = values
                 case .bingo(let values):
@@ -219,7 +328,22 @@ struct FanCompetitionView: View {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    @MainActor private func verifyEmail(confirm: Bool) async {
+        busy = true; errorMessage = nil; status = nil
+        defer { busy = false }
+        do {
+            let payload = confirm ? try JSONEncoder().encode(VerificationRequest(code: verificationCode)) : Data("{}".utf8)
+            let path = confirm ? "/auth/email/verification/confirm" : "/auth/email/verification/request"
+            let response: VerificationResponse = try await request(path, body: payload)
+            eligible = response.result.verified
+            verificationRequested = !eligible
+            if eligible { verificationCode = ""; status = "Conta verificada." }
+            else { status = "Confira seu e-mail." }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     @MainActor private func save(_ item: Contest) async {
+        guard eligible, !locked else { return }
         busy = true; status = nil; errorMessage = nil
         defer { busy = false }
         do {
@@ -237,7 +361,11 @@ struct FanCompetitionView: View {
             guard let submission = response.submission else { throw APIError(message:"Participação não confirmada.") }
             guard contest?.id == item.id else { return }
             version = submission.version
+            savedChoices = submission.choices
+            submissionLocked = submission.locked ?? false
             status = "Participação salva pelo servidor."
+            let refreshed: RecapResponse = try await request("recap?season=\(season)")
+            recap = refreshed.recap
         } catch { errorMessage = error.localizedDescription }
     }
 }

@@ -12,6 +12,7 @@ export class AuthStore {
     this.users = new Map();
     this.sessions = new Map();
     this.recoveryCodes = new Map();
+    this.throttle = new Map();
   }
 
   async signUpWithEmail(payload) {
@@ -45,9 +46,24 @@ export class AuthStore {
     const password = assertPassword(payload.password);
     if (!identifier) throw httpError(400, "Informe e-mail ou usuário.");
     const user = await this.findUserByIdentifier(identifier);
-    if (!user || user.provider !== "email") throw httpError(401, "Credenciais inválidas.");
+    if (!user || user.provider !== "email") {
+      await scrypt(password, "match-time-neutral-login");
+      throw httpError(401, "Credenciais inválidas.");
+    }
+    await this.throttleAccount(user.id,"login",10,900);
     const ok = await verifySecret(password, user.passwordHash);
     if (!ok) throw httpError(401, "Credenciais inválidas.");
+    // If a password reset raced with login, do not turn the old password
+    // into a new session after revocation.
+    if(this.pool) return transaction(this.pool, async db=>{
+      const current=mapUser((await db.query("SELECT * FROM auth_users WHERE id=$1 FOR UPDATE",[user.id])).rows[0]);
+      if(!current || current.passwordHash!==user.passwordHash) throw httpError(401,"Credenciais inválidas.");
+      await db.query("DELETE FROM auth_account_throttle WHERE user_id=$1 AND purpose='login'",[user.id]);
+      const token=crypto.randomBytes(32).toString("base64url"),expiresAt=new Date(Date.now()+SESSION_TTL_MS);
+      await db.query("INSERT INTO auth_sessions(token,user_id,expires_at) VALUES ($1,$2,$3)",[hashSessionToken(token),user.id,expiresAt]);
+      return {token,expiresAt:expiresAt.toISOString(),user:publicUser(current)};
+    });
+    this.throttle.delete(user.id+":login");
     return this.sessionResponse(user);
   }
 
@@ -92,6 +108,8 @@ export class AuthStore {
       return { sent: false };
     }
 
+    try { await this.throttleAccount(user.id,"recovery-request",3,900); }
+    catch (error) { if(error.statusCode===429) return {sent:false}; throw error; }
     const code = generateRecoveryCode();
     const expiresAt = new Date(Date.now() + RECOVERY_TTL_MS);
     await this.saveRecoveryCode(user.id, await hashSecret(code), expiresAt);
@@ -106,6 +124,7 @@ export class AuthStore {
     if (!identifier || !code) throw httpError(400, "Informe identificação e código.");
     const user = await this.findUserByIdentifier(identifier);
     if (!user || user.provider !== "email") throw httpError(400, "Código inválido ou expirado.");
+    await this.throttleAccount(user.id,"recovery-reset",6,900);
     const recovery = await this.findRecoveryCode(user.id);
     if (!recovery || recovery.expiresAt.getTime() < Date.now()) throw httpError(400, "Código inválido ou expirado.");
     const ok = await verifySecret(code, recovery.codeHash);
@@ -113,6 +132,7 @@ export class AuthStore {
     const passwordHash = await hashSecret(password);
     if (this.pool) {
       await transaction(this.pool, async db => {
+        await db.query("SELECT id FROM auth_users WHERE id=$1 FOR UPDATE",[user.id]);
         const consumed = await db.query("DELETE FROM auth_recovery_codes WHERE user_id=$1 AND code_hash=$2 AND expires_at>clock_timestamp() RETURNING user_id", [user.id, recovery.codeHash]);
         if (!consumed.rows.length) throw httpError(400, "Código inválido ou expirado.");
         await db.query("UPDATE auth_users SET password_hash=$2, updated_at=NOW() WHERE id=$1", [user.id,passwordHash]);
@@ -127,6 +147,62 @@ export class AuthStore {
     }
     const refreshed = await this.findUserByID(user.id);
     return this.sessionResponse(refreshed ?? user);
+  }
+
+  async throttleAccount(id,purpose,max,seconds) {
+    if(this.pool) {
+      const r=await this.pool.query(`INSERT INTO auth_account_throttle(user_id,purpose,attempts)
+        VALUES ($1,$2,1) ON CONFLICT(user_id,purpose) DO UPDATE SET
+        attempts=CASE WHEN auth_account_throttle.window_start<=clock_timestamp()-($4::int*interval '1 second') THEN 1 ELSE auth_account_throttle.attempts+1 END,
+        window_start=CASE WHEN auth_account_throttle.window_start<=clock_timestamp()-($4::int*interval '1 second') THEN clock_timestamp() ELSE auth_account_throttle.window_start END
+        WHERE auth_account_throttle.attempts<$3 OR auth_account_throttle.window_start<=clock_timestamp()-($4::int*interval '1 second')
+        RETURNING attempts`,[id,purpose,max,seconds]);
+      if(!r.rows.length) throw httpError(429,"Muitas tentativas. Aguarde antes de tentar novamente.");
+    } else {
+      const k=id+":"+purpose, now=Date.now(),old=this.throttle.get(k);
+      const next=!old || now-old.start>=seconds*1000 ? {start:now,count:1}:{start:old.start,count:old.count+1};
+      if(next.count>max) throw httpError(429,"Muitas tentativas. Aguarde antes de tentar novamente.");
+      this.throttle.set(k,next);
+    }
+  }
+
+  async requestEmailVerification(user) {
+    if(!this.pool) throw httpError(503,"Verificação persistente indisponível.");
+    if(user.provider!=="email" || user.emailVerified) return {verified:true};
+    if(typeof this.mailer.sendVerificationCode!=="function") throw httpError(503,"Serviço de verificação de e-mail indisponível.");
+    await this.throttleAccount(user.id,"verify-request",3,900);
+    const code=generateRecoveryCode(),hash=await hashSecret(code);
+    const result=await this.pool.query(`INSERT INTO auth_email_verification(user_id,code_hash,expires_at)
+      VALUES ($1,$2,clock_timestamp()+interval '15 minutes')
+      ON CONFLICT(user_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,issued_at=clock_timestamp(),expires_at=EXCLUDED.expires_at,attempts=0
+      WHERE auth_email_verification.issued_at<=clock_timestamp()-interval '60 seconds'
+      RETURNING expires_at`,[user.id,hash]);
+    if(!result.rows.length) throw httpError(429,"Aguarde antes de solicitar outro código.");
+    await this.mailer.sendVerificationCode({email:user.email,username:user.username,code,expiresAt:new Date(result.rows[0].expires_at)});
+    return {verified:false};
+  }
+
+  async confirmEmailVerification(user,body) {
+    if(!this.pool) throw httpError(503,"Verificação persistente indisponível.");
+    if(user.provider!=="email" || user.emailVerified) return {verified:true};
+    const code=optionalString(body?.code).toUpperCase();
+    if(!/^[0-9A-F]{8}$/.test(code)) throw httpError(400,"Código inválido ou expirado.");
+    await this.throttleAccount(user.id,"verify-confirm",12,900);
+    // A wrong attempt has to commit, not roll back with the HTTP error.
+    const verified=await transaction(this.pool,async db=>{
+      const current=(await db.query("SELECT email_verified_at FROM auth_users WHERE id=$1 FOR UPDATE",[user.id])).rows[0];
+      if(current?.email_verified_at) return true;
+      const row=(await db.query("SELECT *,expires_at>clock_timestamp() AS valid FROM auth_email_verification WHERE user_id=$1 FOR UPDATE",[user.id])).rows[0];
+      if(!row?.valid || row.attempts>=6) return false;
+      if(!await verifySecret(code,row.code_hash)){
+        await db.query("UPDATE auth_email_verification SET attempts=attempts+1 WHERE user_id=$1",[user.id]);return false;
+      }
+      await db.query("UPDATE auth_users SET email_verified_at=clock_timestamp() WHERE id=$1",[user.id]);
+      await db.query("DELETE FROM auth_email_verification WHERE user_id=$1",[user.id]);
+      return true;
+    });
+    if(!verified) throw httpError(400,"Código inválido ou expirado.");
+    return {verified:true};
   }
 
   async sessionResponse(user) {
@@ -462,9 +538,9 @@ async function verifyAppleIdentityToken(idToken, expectedAudience, fetchImpl) {
 }
 
 export function createResendMailer({ apiKey, from, fetchImpl = fetch }) {
-  return {
-    async sendRecoveryCode({ email, username, code, expiresAt }) {
+  async function send({email,subject,text,html}) {
       const response = await fetchImpl("https://api.resend.com/emails", {
+        signal:AbortSignal.timeout(15000),
         method: "POST",
         headers: {
           authorization: `Bearer ${apiKey}`,
@@ -473,15 +549,20 @@ export function createResendMailer({ apiKey, from, fetchImpl = fetch }) {
         body: JSON.stringify({
           from,
           to: [email],
-          subject: "Seu código de recuperação do Match Time",
-          text: recoveryText({ username, code, expiresAt }),
-          html: recoveryHTML({ username, code, expiresAt })
+          subject,text,html
         })
       });
       if (!response.ok) {
         const body = await response.text().catch(() => "");
         throw httpError(502,"Falha ao enviar e-mail de recuperação.");
       }
+    }
+  return {
+    async sendRecoveryCode({email,username,code,expiresAt}) {
+      return send({email,subject:"Seu código de recuperação do Match Time",text:recoveryText({username,code,expiresAt}),html:recoveryHTML({username,code,expiresAt})});
+    },
+    async sendVerificationCode({email,code,expiresAt}) {
+      return send({email,subject:"Confirme seu e-mail no Match Time",text:`Código de verificação: ${code}. Expira em ${expiresAt.toISOString()}. Se não solicitou, ignore.`});
     }
   };
 }
@@ -512,13 +593,13 @@ function recoveryHTML({ username, code, expiresAt }) {
 
 function normalizeEmail(value) {
   const email = optionalString(value)?.toLowerCase();
-  if (!email || !email.includes("@") || !email.includes(".")) throw httpError(400, "E-mail inválido.");
+  if (!email || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, "E-mail inválido.");
   return email;
 }
 
 function normalizeUsername(value) {
   const username = optionalString(value)?.toLowerCase();
-  if (!username || username.length < 3 || !/^[a-z0-9._-]+$/.test(username)) {
+  if (!username || username.length < 3 || username.length > 40 || !/^[a-z0-9._-]+$/.test(username)) {
     throw httpError(400, "Usuário inválido. Use pelo menos 3 caracteres, letras, números, ponto, traço ou underline.");
   }
   return username;
@@ -526,7 +607,7 @@ function normalizeUsername(value) {
 
 function assertPassword(value) {
   const password = optionalString(value);
-  if (!password || password.length < 8) throw httpError(400, "Senha deve ter pelo menos 8 caracteres.");
+  if (!password || password.length < 8 || password.length > 256) throw httpError(400, "Senha deve ter pelo menos 8 caracteres.");
   return password;
 }
 
@@ -577,6 +658,8 @@ function publicUser(user) {
     id: user.id,
     provider: user.provider,
     email: user.email,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    competitiveEligible: user.provider === "apple" || Boolean(user.emailVerifiedAt),
     username: user.username,
     displayName: user.displayName,
     externalKey: `${user.provider}:${user.provider === "apple" ? user.appleUserID : user.id}`
@@ -589,6 +672,7 @@ function mapUser(row) {
     id: row.id,
     provider: row.provider,
     email: row.email,
+    emailVerifiedAt: row.email_verified_at,
     username: row.username,
     displayName: row.display_name,
     appleUserID: row.apple_user_id,

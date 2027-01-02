@@ -234,6 +234,15 @@ const server = http.createServer(async (request, response) => {
       return sendJSON(response, 200, { ok: true, result });
     }
 
+    if (request.method === "GET" && request.url === "/auth/me") {
+      return sendJSON(response,200,{ok:true,user:await authStore.requireUser(authorizationBearer(request))});
+    }
+    if (request.method === "POST" && request.url === "/auth/email/verification/request") {
+      return sendJSON(response,200,{ok:true,result:await authStore.requestEmailVerification(await authStore.requireUser(authorizationBearer(request)))});
+    }
+    if (request.method === "POST" && request.url === "/auth/email/verification/confirm") {
+      return sendJSON(response,200,{ok:true,result:await authStore.confirmEmailVerification(await authStore.requireUser(authorizationBearer(request)),await readJSON(request))});
+    }
     if (request.method === "POST" && request.url === "/auth/delete") {
       const result = await authStore.deleteAccountForSession(authorizationBearer(request));
       return sendJSON(response, 200, { ok: true, result });
@@ -337,7 +346,14 @@ const server = http.createServer(async (request, response) => {
         authorizeFanOperator(request.headers.authorization);
         return sendJSON(response,200,{ok:true,result:await fanZone.recordOutcome(outcomeMatch[1],await readJSON(request))});
       }
+      const correctionMatch=action.match(/^admin\/contests\/([a-zA-Z0-9:_-]+)\/corrections$/);
+      if(correctionMatch && request.method==="POST") {
+        authorizeFanOperator(request.headers.authorization,process.env.FAN_ZONE_CORRECTION_TOKEN??"");
+        return sendJSON(response,200,{ok:true,result:await fanZone.correctOutcome(correctionMatch[1],await readJSON(request))});
+      }
       const user=await authStore.requireUser(authorizationBearer(request));
+      if(action==="recap" && request.method==="GET")
+        return sendJSON(response,200,{ok:true,recap:await fanZone.recap(season,user.id)});
       const submissionMatch=action.match(/^contests\/([a-zA-Z0-9:_-]+)\/submission$/);
       if(submissionMatch && request.method==="GET")
         return sendJSON(response,200,{ok:true,submission:await fanZone.ownSubmission(user.id,submissionMatch[1])});
