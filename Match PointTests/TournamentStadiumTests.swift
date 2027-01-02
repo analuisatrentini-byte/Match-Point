@@ -61,6 +61,13 @@ struct TournamentStadiumTests {
         #expect(TournamentStadium.resolve(name: "Next Gen ATP Finals", city: "", surface: "Hard", year: 2027) == nil)
         #expect(TournamentStadium.resolve(name: "WTA Manila", city: "Manila", surface: "Hard", year: 2027) == nil)
         #expect(TournamentStadium.resolve(name: "SP Open", city: "São Paulo", surface: "Hard", year: 2027) == nil)
+        #expect(TournamentStadium.resolve(name: "Tiriac Open", city: "Bucharest", surface: "Clay", year: 2026, tour: "ATP") == .bucharest)
+        #expect(TournamentStadium.resolve(name: "Allianz-Tiriac Open", city: "Otopeni", surface: "Clay", year: 2027, tour: "ATP") == nil)
+        #expect(TournamentStadium.resolve(name: "Allianz-Tiriac Open", city: "Bucharest", surface: "Clay", year: 2027, tour: "ATP") == nil)
+        #expect(TournamentStadium.resolve(name: "Omnium Banque Nationale", city: "Montréal", surface: "Hard", year: 2027, tour: "WTA") == .montreal)
+        #expect(TournamentCardMetadata.category(name: "Allianz-Tiriac Open", tour: "ATP", isMajor: false, year: 2027) == "ATP 250")
+        #expect(TournamentCardMetadata.category(name: "SP Open", tour: "WTA", isMajor: false, year: 2027) == "WTA 250")
+        #expect(TournamentCardMetadata.category(name: "Philippine Women's Open", tour: "WTA", isMajor: false, year: 2027) == "WTA 250")
         #expect(TournamentStadium.resolve(name: "WTA 125 Austin", city: "Austin", surface: "Hard", year: 2027) == nil)
     }
 

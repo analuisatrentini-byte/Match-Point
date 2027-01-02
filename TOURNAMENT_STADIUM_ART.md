@@ -42,7 +42,7 @@ The 18 original files were retained and another 76 independently cropped from se
 | Acapulco | Arena GNP Seguros |
 | Dubai | Dubai Duty Free Tennis Stadium |
 | Santiago | San Carlos de Apoquindo |
-| Bucharest | Nastase & Marica Sports Club |
+| Bucharest | Nastase & Marica Sports Club (2026 only; 2027 moves to Otopeni) |
 | Houston | River Oaks Country Club |
 | Marrakech | Royal Tennis Club de Marrakech |
 | Barcelona | Real Club de Tenis Barcelona |
@@ -131,10 +131,19 @@ United Cup resolves to the Perth or Sydney art when the location is explicit, or
 - Singapore: https://www.wtatennis.com/tournaments/1152/singapore/2027
 - Guangzhou: https://www.wtatennis.com/tournaments/1023/guangzhou/2027
 - Wuhan: https://www.wtatennis.com/tournaments/1075/wuhan/2027
+- Bucharest: https://www.allianztiriacopen.ro/en/ (organizer confirms relocation to the new complex in Otopeni for 2027; no verified built-stadium rendering yet).
 - São Paulo: https://www.wtatennis.com/tournaments/1139/sao-paulo/2027/ (city/surface/level, not confirmed installation); https://offtothetennis.com/tournaments/sao-paulo/ (reports 2027 venue not yet announced)
 - Billie Jean King Cup: https://www.billiejeankingcup.com/en/news/usa-to-host-billie-jean-king-cup-by-gainbridge-final-8-from-2027-onwards
 
-Not illustrated for 2027: Manila WTA 250 (the separate WTA 125 at Rizal is not evidence of the WTA 250 venue), São Paulo pending the venue confirmation, TBD ATP 250, Next Gen ATP Finals pending host, Davis Cup qualifying/multi-city/Final 8 unverified venue for 2027, BJK Cup 2027 pending exact venue, other unconfirmed or lower-tier events. No user-facing dates or events are fabricated by this feature.
+Not illustrated for 2027: new Otopeni venue for the Țiriac Open (the 2026 Bucharest artwork is deliberately suppressed), Manila WTA 250 (the separate WTA 125 at Rizal is not evidence of the WTA 250 venue), São Paulo pending the venue confirmation, TBD ATP 250, Next Gen ATP Finals pending host, Davis Cup qualifying/multi-city/Final 8 unverified venue for 2027, BJK Cup 2027 pending exact venue, other unconfirmed or lower-tier events. No user-facing dates or events are fabricated by this feature.
+
+## Targeted architecture review
+
+The atlas was also reviewed visually as four contact sheets, including hard, red clay, green clay and grass courts. Source-image comparisons were performed for Brisbane, Hong Kong, Auckland, Adelaide, Hamburg, Hangzhou, Intuit Dome and Spectrum Center. Recognizable roof/bowl/terrace motifs are present. Adelaide’s main-arena membrane canopy and Hangzhou’s layered petal structure were re-rendered after direct reference-image review. These are still editorial cutaways, not exact roof plans or surveyed measurements. The Auckland organizer confirms the full centre-court roof is scheduled to finish in July 2027, for the 2028 event. Do not claim dimensionally or architecturally exact fidelity. See the organizer/engineer references:
+- https://wga.com.au/projects/memorial-drive-tennis-centre-redevelopment/
+- https://www.tennisauckland.co.nz/news/fabritecture
+- https://www.pfeifer.info/da/pfeifer-gruppen/referenceprojekter/detail/?id=20149
+- https://www.charlottesports.com/field-finder/stadiums-venues/spectrum-center
 
 ## Validation
 

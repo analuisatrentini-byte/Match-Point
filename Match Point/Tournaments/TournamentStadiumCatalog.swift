@@ -168,7 +168,7 @@ enum TournamentStadium: String, CaseIterable {
         if contains(event, "atp finals") {
             return matches(["atp finals"], cities: ["turin", "torino"], courtType: "hard") ? .turin : nil
         }
-        if ["national bank open", "canadian open", "canada masters", "rogers cup", "toronto", "montreal"].contains(where: { contains(event, $0) }) {
+        if ["national bank open", "omnium banque nationale", "canadian open", "canada masters", "rogers cup", "toronto", "montreal"].contains(where: { contains(event, $0) }) {
             guard unknownSurface || court.contains("hard") else { return nil }
             // Canada alternates the tours between Toronto and Montréal each year.
             let expected: Self? = knownTour.map { ($0 == "atp") == (year == 2027) ? .toronto : .montreal }
@@ -214,7 +214,7 @@ enum TournamentStadium: String, CaseIterable {
         if matchesTour(["atp"]), matches(["acapulco", "abierto mexicano telcel", "mexican open"], cities: ["acapulco"], courtType: "hard") { return .acapulco }
         if matches(["dubai"], cities: ["dubai"], courtType: "hard") { return .dubai }
         if matchesTour(["atp"]), matches(["santiago", "chile open"], cities: ["santiago"], courtType: "clay") { return .santiago }
-        if matchesTour(["atp"]), matches(["bucharest", "bucuresti", "tiriac open", "romanian open"], cities: ["bucharest", "bucuresti"], courtType: "clay") { return .bucharest }
+        if year == 2026, matchesTour(["atp"]), matches(["bucharest", "bucuresti", "tiriac open", "romanian open"], cities: ["bucharest", "bucuresti"], courtType: "clay") { return .bucharest }
         if matchesTour(["atp"]), matches(["houston", "u s men s clay court", "us men s clay court"], cities: ["houston"], courtType: "clay") { return .houston }
         if matchesTour(["atp"]), matches(["marrakech", "marrakesh", "grand prix hassan ii"], cities: ["marrakech", "marrakesh"], courtType: "clay") { return .marrakech }
         if matchesTour(["atp"]), matches(["barcelona"], cities: ["barcelona"], courtType: "clay") { return .barcelona }
@@ -297,6 +297,15 @@ enum TournamentCardMetadata {
         if upper.contains("NEXT GEN") { return "Next Gen Finals" }
         if upper.contains("ATP FINALS") { return "ATP Finals" }
         if upper.contains("WTA FINALS") { return "WTA Finals" }
+        if year == 2027 && !upper.contains("125") && !upper.contains("CHALLENGER") && !upper.contains("ITF") {
+            let event = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
+            if tour.uppercased() == "ATP", ["bucharest", "bucuresti", "otopeni", "tiriac open", "romanian open"].contains(where: { event.contains($0) }) {
+                return "ATP 250"
+            }
+            if tour.uppercased() == "WTA", ["sao paulo", "sp open", "manila", "philippine women"].contains(where: { event.contains($0) }) {
+                return "WTA 250"
+            }
+        }
         // Version-scoped categories verified against the official 2027 calendars.
         // Do not infer a level for an unrecognized event or other season.
         if year == 2027, let stadium {
