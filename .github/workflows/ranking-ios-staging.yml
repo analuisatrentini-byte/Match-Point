@@ -3,6 +3,10 @@ on:
   push:
     branches:
       - test/ranking-sync-staging-2027
+    # Web-only fixes should not supersede the simulator job.
+    paths-ignore:
+      - 'Experiences/**'
+      - '.github/workflows/experiences-staging-audit.yml'
 permissions:
   contents: read
 concurrency:

@@ -101,7 +101,25 @@ test('HTTP 202 lets slow requests finish once despite concurrent polls from othe
     }
     assert.deepEqual(mock.calls.slice().sort(),['ranking:ATP','ranking:WTA']);
   } finally { release(); }
-  const [roster,results]=await Promise.all([get(players),get(matches)]);
+  // The HTTP contract permits 202 until the shared refresh finishes. Releasing
+  // the provider promise does not mean its cache write and downstream fixture
+  // request have completed, especially while other suites use the CI runner.
+  // Require eventual 200 within a bounded deadline and validate every
+  // intermediate response; never silently accept a perpetual refresh.
+  async function waitForResult(route) {
+    const deadline=performance.now()+5000;
+    do {
+      const response=await get(route);
+      if(response.status===200) return response;
+      assert.equal(response.status,202);
+      assert.equal(response.body.refreshing,true);
+      assert.ok(response.body.retryAfterMs>0);
+      assert.equal(Number(response.headers.get('retry-after')),Math.ceil(response.body.retryAfterMs/1000));
+      await new Promise(resolve=>setTimeout(resolve,25));
+    } while(performance.now()<deadline);
+    assert.fail('Catalog never completed after the provider gate was released');
+  }
+  const [roster,results]=await Promise.all([waitForResult(players),waitForResult(matches)]);
   assert.equal(roster.status,200);assert.equal(roster.body.players.length,2);
   assert.equal(results.status,200);assert.equal(results.body.matches.length,1);
   assert.equal(results.body.partial,false);
