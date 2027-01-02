@@ -1447,8 +1447,10 @@ struct ProfileView: View {
         switch cloudBackend.leaderboardSource {
         case .backendAuthoritative:
             return "Ranking público calculado com previsões liquidadas."
+        case .legacyUnverified:
+            return "Histórico recreativo. Não conta para o ranking competitivo da Fan Zone."
         case .cloudKitFallback:
-            return "Ranking temporário até a próxima atualização oficial."
+            return "Dados locais não verificados. Não representam o ranking competitivo."
         case .none:
             return "Carregue o ranking para ver sua posição global."
         }

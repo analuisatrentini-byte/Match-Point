@@ -36,6 +36,7 @@ protocol WidgetSnapshotServicing {
     func replaceLiveMatches(_ matches: [TennisMatch], rankings: [RankingEntry])
     func replaceRelevantMatches(_ matches: [TennisMatch], rankings: [RankingEntry])
     func replaceTopRankingPlayers(_ rankings: [RankingEntry])
+    func replaceTopRankingPlayers(_ rankings: [RankingEntry], refreshedTour: String)
 }
 
 extension WidgetSnapshotServicing {
@@ -44,6 +45,9 @@ extension WidgetSnapshotServicing {
     }
 
     func replaceTopRankingPlayers(_ rankings: [RankingEntry]) {}
+    func replaceTopRankingPlayers(_ rankings: [RankingEntry], refreshedTour: String) {
+        replaceTopRankingPlayers(rankings)
+    }
 }
 
 extension AlertEventEngine: AlertNotificationsServicing {}

@@ -27,14 +27,26 @@ private struct PlayerRankingWidgetSnapshot: Codable, Identifiable {
     var tourRaw: String
     var isFavorite: Bool
     var lastUpdated: Date
+    var fetchedAt: Date? = nil
+    var playerID: String? = nil
 }
 
 private struct PlayerRankingEntry: TimelineEntry {
     var date: Date
     var snapshots: [PlayerRankingWidgetSnapshot]
 
+    var freshSnapshots: [PlayerRankingWidgetSnapshot] {
+        snapshots.filter { value in
+            guard let date = value.fetchedAt else { return false }
+            let age = self.date.timeIntervalSince(date)
+            return age >= -60 && age <= 48 * 60 * 60
+        }
+    }
+
+    var cacheStale: Bool { !snapshots.isEmpty && freshSnapshots.isEmpty }
+
     var snapshot: PlayerRankingWidgetSnapshot? {
-        snapshots.first
+        freshSnapshots.first ?? snapshots.first
     }
 }
 
@@ -45,7 +57,7 @@ private struct PlayerRankingProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (PlayerRankingEntry) -> Void) {
         let snapshots = loadSnapshots()
-        completion(PlayerRankingEntry(date: .now, snapshots: snapshots.isEmpty ? [.sinner, .swiatek] : snapshots))
+        completion(PlayerRankingEntry(date: .now, snapshots: snapshots.isEmpty && context.isPreview ? [.sinner, .swiatek] : snapshots))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PlayerRankingEntry>) -> Void) {
@@ -75,11 +87,22 @@ struct MatchPointPlayerRankingWidget: Widget {
         StaticConfiguration(kind: kind, provider: PlayerRankingProvider()) { entry in
             PlayerRankingWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
-                .widgetURL(URL(string: "matchpoint://players/\(entry.snapshot?.id ?? "ranking")"))
+                .widgetURL(destination(for: entry))
         }
         .configurationDisplayName("Match Point Ranking")
         .description("Veja ranking, pontos e país de um favorito ou top 50 ATP/WTA.")
         .supportedFamilies(Self.supportedFamilies)
+    }
+
+    private func destination(for entry: PlayerRankingEntry) -> URL? {
+        if let id = entry.snapshot?.playerID, !id.isEmpty {
+            var components = URLComponents()
+            components.scheme = "matchpoint"
+            components.host = "players"
+            components.path = "/" + id
+            return components.url
+        }
+        return URL(string: "matchpoint://rankings")
     }
 
     private static var supportedFamilies: [WidgetFamily] {
@@ -96,7 +119,21 @@ private struct PlayerRankingWidgetView: View {
     let entry: PlayerRankingEntry
 
     var body: some View {
-        switch family {
+        if entry.cacheStale {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Cache desatualizado")
+                    .font(.caption2.weight(.heavy))
+                if let snapshot = entry.snapshot {
+                    Text("\(snapshot.playerName) #\(snapshot.rank)")
+                        .font(.caption2)
+                        .lineLimit(2)
+                    if let date = snapshot.fetchedAt {
+                        Text(date, style: .relative).font(.caption2)
+                    }
+                }
+            }
+        } else {
+            switch family {
         case .accessoryCircular:
             circular
         case .accessoryRectangular:
@@ -113,6 +150,7 @@ private struct PlayerRankingWidgetView: View {
             large
         default:
             small
+            }
         }
     }
 
@@ -202,7 +240,7 @@ private struct PlayerRankingWidgetView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(entry.snapshots.prefix(3))) { snapshot in
+                    ForEach(Array(entry.freshSnapshots.prefix(3))) { snapshot in
                         HStack(spacing: 8) {
                             Text(countryCode(snapshot))
                                 .font(.caption2.weight(.heavy))
@@ -332,6 +370,7 @@ private struct PlayerRankingWidgetView: View {
             Text("\(title) RANKING")
                 .font(.caption2.weight(.heavy))
                 .foregroundStyle(.white.opacity(0.62))
+            if snapshots.isEmpty { Text("Cache indisponível").font(.caption2) }
             ForEach(snapshots.prefix(5)) { snapshot in
                 HStack(spacing: 6) {
                     Text("\(snapshot.rank)")
@@ -350,7 +389,7 @@ private struct PlayerRankingWidgetView: View {
     }
 
     private func snapshots(for tour: String) -> [PlayerRankingWidgetSnapshot] {
-        entry.snapshots.filter { $0.tourRaw == tour }.sorted { $0.rank < $1.rank }
+        entry.freshSnapshots.filter { $0.tourRaw == tour }.sorted { $0.rank < $1.rank }
     }
 
     private func twoLineName(_ name: String) -> String {
@@ -476,7 +515,8 @@ private extension PlayerRankingWidgetSnapshot {
         points: 11_830,
         tourRaw: "ATP",
         isFavorite: true,
-        lastUpdated: .now
+        lastUpdated: .now,
+        fetchedAt: .now
     )
 
     static let swiatek = PlayerRankingWidgetSnapshot(
@@ -488,6 +528,7 @@ private extension PlayerRankingWidgetSnapshot {
         points: 9_100,
         tourRaw: "WTA",
         isFavorite: false,
-        lastUpdated: .now
+        lastUpdated: .now,
+        fetchedAt: .now
     )
 }

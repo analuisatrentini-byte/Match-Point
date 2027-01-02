@@ -53,6 +53,7 @@ private struct TodayMatchSnapshot: Codable, Identifiable {
 private struct TodayBriefingEntry: TimelineEntry {
     var date: Date
     var matches: [TodayMatchSnapshot]
+    var cacheStale: Bool = false
 
     var featured: TodayMatchSnapshot? {
         matches.first
@@ -65,26 +66,36 @@ private struct TodayBriefingProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayBriefingEntry) -> Void) {
-        let matches = loadMatches()
-        completion(TodayBriefingEntry(date: .now, matches: matches.isEmpty ? [.previewLive, .previewUpcoming, .previewWTA] : matches))
+        let (matches, stale) = loadMatches()
+        completion(TodayBriefingEntry(date: .now, matches: matches.isEmpty && context.isPreview ? [.previewLive, .previewUpcoming, .previewWTA] : matches, cacheStale: stale && !context.isPreview))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayBriefingEntry>) -> Void) {
-        let entry = TodayBriefingEntry(date: .now, matches: loadMatches())
+        let (matches, stale) = loadMatches()
+        let entry = TodayBriefingEntry(date: .now, matches: matches, cacheStale: stale)
         let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: .now) ?? .now.addingTimeInterval(900)
         completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
     }
 
-    private func loadMatches() -> [TodayMatchSnapshot] {
+    private func loadMatches() -> ([TodayMatchSnapshot], Bool) {
         guard let data = TodayWidgetSharedStorage.defaults.data(forKey: TodayWidgetSharedStorage.matchSnapshotKey) else {
-            return []
+            return ([], false)
         }
-        return ((try? JSONDecoder().decode([TodayMatchSnapshot].self, from: data)) ?? [])
-            .sorted { lhs, rhs in
+        guard let cached = try? JSONDecoder().decode([TodayMatchSnapshot].self, from: data) else {
+            return ([], true)
+        }
+        let now = Date()
+        let available = cached.filter { match in
+            let age = now.timeIntervalSince(match.lastUpdated)
+            if age < -60 || age > (match.isLive ? 15 * 60 : 24 * 60 * 60) { return false }
+            if match.isLive { return true }
+            return match.matchDate.map { $0 >= now } ?? false
+        }
+        return (available.sorted { lhs, rhs in
                 if lhs.isLive != rhs.isLive { return lhs.isLive && !rhs.isLive }
                 if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite && !rhs.isFavorite }
                 return (lhs.matchDate ?? lhs.lastUpdated) < (rhs.matchDate ?? rhs.lastUpdated)
-            }
+            }, available.count < cached.count)
     }
 }
 
@@ -110,13 +121,25 @@ private struct TodayBriefingWidgetView: View {
     let entry: TodayBriefingEntry
 
     var body: some View {
-        switch family {
+        if entry.matches.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                header("TODAY")
+                Text(entry.cacheStale ? "Agenda desatualizada. Abra o app." : "Sem partidas no cache. Abra o app para atualizar.")
+                    .font(.caption.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .foregroundStyle(.white)
+            .padding(14)
+        } else {
+            switch family {
         case .systemSmall:
             small
         case .systemLarge:
             large
         default:
             medium
+            }
         }
     }
 

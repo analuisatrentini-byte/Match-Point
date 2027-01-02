@@ -268,7 +268,7 @@ final class DataSyncService {
             throw error
         }
         let storedRankings = try context.fetch(FetchDescriptor<RankingEntry>())
-        services.widgetSnapshots.replaceTopRankingPlayers(storedRankings)
+        services.widgetSnapshots.replaceTopRankingPlayers(storedRankings, refreshedTour: tour?.uppercased() ?? "")
     }
 
     func syncFixtures(

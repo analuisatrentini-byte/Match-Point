@@ -142,6 +142,7 @@ private struct MatchPointScoreEntry: TimelineEntry {
     var snapshots: [MatchWidgetSnapshot]
     var selectedPlayerID: String?
     var selectedPlayerName: String?
+    var cacheStale: Bool = false
 
     var snapshot: MatchWidgetSnapshot? {
         snapshots.first
@@ -160,26 +161,37 @@ private struct MatchPointScoreProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: FavoritePlayerWidgetConfiguration, in context: Context) async -> MatchPointScoreEntry {
         let selection = resolvedSelection(for: configuration)
-        let snapshots = loadSnapshots(for: configuration, selection: selection)
+        let cached = loadSnapshots(for: configuration, selection: selection)
+        let snapshots = freshSnapshots(cached)
         return MatchPointScoreEntry(
             date: .now,
             snapshots: snapshots.isEmpty && context.isPreview ? [.placeholder, .secondPlaceholder] : snapshots,
             selectedPlayerID: selection?.id,
-            selectedPlayerName: selection?.name
+            selectedPlayerName: selection?.name,
+            cacheStale: cached.count != snapshots.count && !context.isPreview
         )
     }
 
     func timeline(for configuration: FavoritePlayerWidgetConfiguration, in context: Context) async -> Timeline<MatchPointScoreEntry> {
         let selection = resolvedSelection(for: configuration)
-        let snapshots = loadSnapshots(for: configuration, selection: selection)
+        let cached = loadSnapshots(for: configuration, selection: selection)
+        let snapshots = freshSnapshots(cached)
         let entry = MatchPointScoreEntry(
             date: .now,
             snapshots: snapshots,
             selectedPlayerID: selection?.id,
-            selectedPlayerName: selection?.name
+            selectedPlayerName: selection?.name,
+            cacheStale: cached.count != snapshots.count
         )
         let nextRefresh = refreshDate(for: snapshots.first)
         return Timeline(entries: [entry], policy: .after(nextRefresh))
+    }
+
+    private func freshSnapshots(_ cached: [MatchWidgetSnapshot], now: Date = .now) -> [MatchWidgetSnapshot] {
+        cached.filter { value in
+            let age = now.timeIntervalSince(value.lastUpdated)
+            return age >= -60 && age <= (value.isLive ? 15 * 60 : 24 * 60 * 60)
+        }
     }
 
     func recommendations() -> [AppIntentRecommendation<FavoritePlayerWidgetConfiguration>] {
@@ -349,6 +361,12 @@ private struct MatchPointScoreWidgetView: View {
     let entry: MatchPointScoreEntry
 
     var body: some View {
+        if entry.cacheStale && entry.snapshots.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Dados desatualizados").font(.caption.weight(.heavy))
+                Text("Abra o app para atualizar.").font(.caption2)
+            }
+        } else {
         switch family {
         case .accessoryInline:
             accessoryInline
@@ -366,6 +384,7 @@ private struct MatchPointScoreWidgetView: View {
             large
         default:
             medium
+        }
         }
     }
 
@@ -585,6 +604,12 @@ private struct FavoritePlayerWidgetView: View {
     let entry: MatchPointScoreEntry
 
     var body: some View {
+        if entry.cacheStale && entry.snapshots.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Dados desatualizados").font(.caption.weight(.heavy))
+                Text("Abra o app para atualizar.").font(.caption2)
+            }
+        } else {
         switch family {
         case .accessoryInline:
             accessoryInline
@@ -596,6 +621,7 @@ private struct FavoritePlayerWidgetView: View {
             medium
         default:
             small
+        }
         }
     }
 

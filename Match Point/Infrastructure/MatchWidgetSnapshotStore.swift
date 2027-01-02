@@ -72,6 +72,8 @@ nonisolated private struct PlayerRankingWidgetSnapshot: Codable, Identifiable {
     var tourRaw: String
     var isFavorite: Bool
     var lastUpdated: Date
+    var fetchedAt: Date? = nil
+    var playerID: String? = nil
 }
 
 @MainActor
@@ -126,8 +128,13 @@ final class MatchWidgetSnapshotStore {
         saveAndReload(trimmed(snapshots))
     }
 
-    func replaceTopRankingPlayers(_ rankings: [RankingEntry]) {
-        let snapshots = topRankingPlayerSnapshots(from: rankings)
+    func replaceTopRankingPlayers(_ rankings: [RankingEntry], refreshedTour: String) {
+        // An ATP download must not refresh the timestamp of old WTA data.
+        let key = "match-point.widget.ranking-fetch-by-tour"
+        var fetched = MatchWidgetSharedStorage.defaults.dictionary(forKey: key) as? [String: Date] ?? [:]
+        fetched[refreshedTour.uppercased()] = .now
+        MatchWidgetSharedStorage.defaults.set(fetched, forKey: key)
+        let snapshots = topRankingPlayerSnapshots(from: rankings, fetched: fetched)
         do {
             let data = try JSONEncoder().encode(snapshots)
             MatchWidgetSharedStorage.defaults.set(data, forKey: MatchWidgetSharedStorage.playerRankingSnapshotKey)
@@ -146,7 +153,7 @@ final class MatchWidgetSnapshotStore {
         match.isFavorite || match.player1?.isFavorite == true || match.player2?.isFavorite == true || match.tournament?.isFavorite == true
     }
 
-    private func topRankingPlayerSnapshots(from rankings: [RankingEntry]) -> [PlayerRankingWidgetSnapshot] {
+    private func topRankingPlayerSnapshots(from rankings: [RankingEntry], fetched: [String: Date]) -> [PlayerRankingWidgetSnapshot] {
         MatchPointTour.allCases.flatMap { tour in
             rankings
                 .filter { entry in
@@ -171,7 +178,9 @@ final class MatchWidgetSnapshotStore {
                         points: entry.points,
                         tourRaw: tour.rawValue,
                         isFavorite: player.isFavorite,
-                        lastUpdated: .now
+                        lastUpdated: fetched[entry.tourRaw] ?? .distantPast,
+                        fetchedAt: fetched[entry.tourRaw],
+                        playerID: player.externalKey ?? player.id.uuidString
                     )
                 }
         }
@@ -234,7 +243,7 @@ final class MatchWidgetSnapshotStore {
             criticalMomentKind: criticalMoment?.kind,
             criticalMomentHeadline: criticalMoment?.headline,
             matchDate: match.date,
-            lastUpdated: match.lastUpdatedAt ?? .now
+            lastUpdated: match.lastUpdatedAt ?? .distantPast
         )
     }
 

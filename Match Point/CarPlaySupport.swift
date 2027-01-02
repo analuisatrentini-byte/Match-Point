@@ -94,11 +94,18 @@ final class CarPlaySceneDelegate: NSObject, CPTemplateApplicationSceneDelegate {
             reason: "carPlay.fetchPlayers"
         )
         let favoritePlayerIDs = Set(players.filter(\.isFavorite).map(\.id))
-        let activeMatches = LiveTrackerBuilder.activeTrackers(matches: matches, favoritePlayerIDs: favoritePlayerIDs, rankings: rankings)
+        let now = Date()
+        let available = matches.filter { match in
+            guard match.isLive else { return true }
+            guard let updated = match.lastUpdatedAt else { return false }
+            let age = now.timeIntervalSince(updated)
+            return age >= -60 && age <= 15 * 60
+        }
+        let activeMatches = LiveTrackerBuilder.activeTrackers(matches: available, favoritePlayerIDs: favoritePlayerIDs, rankings: rankings)
 
         if activeMatches.isEmpty {
             return LiveTrackerBuilder
-                .upcomingFavoriteMatch(matches: matches, favoritePlayerIDs: favoritePlayerIDs)
+                .upcomingFavoriteMatch(matches: available, favoritePlayerIDs: favoritePlayerIDs)
                 .map { [CarPlayMatchSnapshot(match: $0, allMatches: matches, rankings: rankings)] } ?? []
         }
 
@@ -123,8 +130,8 @@ final class CarPlaySceneDelegate: NSObject, CPTemplateApplicationSceneDelegate {
         if activeSnapshots.isEmpty {
             items = [
                 CPListItem(
-                    text: "Nenhum favorito ao vivo",
-                    detailText: "Siga jogadores no iPhone para ver placares aqui."
+                    text: "Sem placares atualizados",
+                    detailText: "Abra o app no iPhone quando estiver em segurança."
                 )
             ]
             items.first?.isEnabled = false
