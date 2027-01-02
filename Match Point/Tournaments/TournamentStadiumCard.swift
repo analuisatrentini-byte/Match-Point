@@ -5,7 +5,7 @@ import SwiftUI
 struct TournamentStadiumCard: View {
     let tournament: Tournament
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .title) private var daySize = 33.0
+    @ScaledMetric(relativeTo: .title) private var daySize = 38.0
 
     private var stadium: TournamentStadium? { TournamentStadium.forTournament(tournament) }
     private var surface: String { tournament.surface.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -50,9 +50,9 @@ struct TournamentStadiumCard: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 16)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: 132)
+        .frame(minHeight: 128)
         .foregroundStyle(.white)
         .background {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -86,7 +86,7 @@ struct TournamentStadiumCard: View {
     }
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(tournament.name)
                     .font(.system(.headline, design: .default).weight(.heavy))

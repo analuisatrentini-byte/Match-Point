@@ -3,8 +3,18 @@ import Testing
 import SwiftData
 @testable import Match_Point
 
-// Opt-in via the dedicated staging scheme only. No provider key is in the app.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MATCH_POINT_BACKEND_PROXY_URL"] == "https://match-time-ranking-staging.onrender.com/tennis"))
+// The dedicated staging build must execute this real integration test even
+// if Xcode does not forward the launch scheme environment to the test host.
+// Ordinary builds remain opt-in. No provider key is in the app.
+private nonisolated func rankingStagingIntegrationEnabled() -> Bool {
+    #if MATCH_TIME_AUDIT_STAGING
+    return true
+    #else
+    return ProcessInfo.processInfo.environment["MATCH_POINT_BACKEND_PROXY_URL"] == "https://match-time-ranking-staging.onrender.com/tennis"
+    #endif
+}
+
+@Suite(.serialized, .enabled(if: rankingStagingIntegrationEnabled()))
 struct RankingStagingTests {
     @MainActor
     @Test func fetchAndPersistRealStagingRankings() async throws {

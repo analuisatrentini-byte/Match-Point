@@ -78,18 +78,23 @@ nonisolated private struct PlayerRankingWidgetSnapshot: Codable, Identifiable {
 
 @MainActor
 final class MatchWidgetSnapshotStore {
-    static let shared = MatchWidgetSnapshotStore()
+    static let shared = MatchWidgetSnapshotStore(defaults: MatchWidgetSharedStorage.defaults, reloadWidgets: true)
     private static let topRankingLimitPerTour = 100
+    private let defaults: UserDefaults
+    private let reloadWidgets: Bool
 
-    private init() {}
+    init(defaults: UserDefaults, reloadWidgets: Bool = false) {
+        self.defaults = defaults
+        self.reloadWidgets = reloadWidgets
+    }
 
     func update(match: TennisMatch, rankings: [RankingEntry]) {
         var snapshots = loadSnapshots()
         let key = snapshotKey(for: match)
-        snapshots.removeAll { $0.id == key }
-
         if match.isLive || isFavoriteContext(match) {
-            snapshots.append(makeSnapshot(for: match, key: key, rankings: rankings))
+            mergeSnapshot(for: match, rankings: rankings, into: &snapshots)
+        } else if let updated = match.lastUpdatedAt {
+            snapshots.removeAll { $0.id == key && $0.lastUpdated <= updated }
         }
 
         saveAndReload(trimmed(snapshots))
@@ -102,9 +107,7 @@ final class MatchWidgetSnapshotStore {
         }
 
         for match in matches {
-            let key = snapshotKey(for: match)
-            snapshots.removeAll { $0.id == key }
-            snapshots.append(makeSnapshot(for: match, key: key, rankings: rankings))
+            mergeSnapshot(for: match, rankings: rankings, into: &snapshots)
         }
 
         saveAndReload(trimmed(snapshots))
@@ -116,28 +119,46 @@ final class MatchWidgetSnapshotStore {
         }
         let relevantKeys = Set(relevant.map(snapshotKey(for:)))
         var snapshots = loadSnapshots().filter { snapshot in
-            snapshot.isLive && !relevantKeys.contains(snapshot.id)
+            snapshot.isLive || relevantKeys.contains(snapshot.id)
         }
 
         for match in relevant {
-            let key = snapshotKey(for: match)
-            snapshots.removeAll { $0.id == key }
-            snapshots.append(makeSnapshot(for: match, key: key, rankings: rankings))
+            mergeSnapshot(for: match, rankings: rankings, into: &snapshots)
         }
 
         saveAndReload(trimmed(snapshots))
     }
 
+    private func mergeSnapshot(for match: TennisMatch, rankings: [RankingEntry], into snapshots: inout [MatchWidgetSnapshot]) {
+        // An incomplete or older response cannot erase a more recent snapshot.
+        guard let updated = match.lastUpdatedAt,
+              updated >= Date().addingTimeInterval(-86_400) else { return }
+        let key = snapshotKey(for: match)
+        if let previous = snapshots.first(where: { $0.id == key }),
+           previous.lastUpdated > updated { return }
+        snapshots.removeAll { $0.id == key }
+        snapshots.append(makeSnapshot(for: match, key: key, rankings: rankings))
+    }
+
     func replaceTopRankingPlayers(_ rankings: [RankingEntry], refreshedTour: String) {
-        // An ATP download must not refresh the timestamp of old WTA data.
+        // This is local receipt time, not the official publication date.
         let key = "match-point.widget.ranking-fetch-by-tour"
-        var fetched = MatchWidgetSharedStorage.defaults.dictionary(forKey: key) as? [String: Date] ?? [:]
-        fetched[refreshedTour.uppercased()] = .now
-        MatchWidgetSharedStorage.defaults.set(fetched, forKey: key)
+        var fetched = defaults.dictionary(forKey: key) as? [String: Date] ?? [:]
+        let tour = refreshedTour.uppercased()
+        if ["ATP", "WTA"].contains(tour), rankings.contains(where: { $0.tourRaw == tour }) {
+            fetched[tour] = .now
+            defaults.set(fetched, forKey: key)
+        }
+        replaceTopRankingPlayers(rankings)
+    }
+
+    func replaceTopRankingPlayers(_ rankings: [RankingEntry]) {
+        // Favorites and UI refreshes must not advance data freshness.
+        let fetched = defaults.dictionary(forKey: "match-point.widget.ranking-fetch-by-tour") as? [String: Date] ?? [:]
         let snapshots = topRankingPlayerSnapshots(from: rankings, fetched: fetched)
         do {
             let data = try JSONEncoder().encode(snapshots)
-            MatchWidgetSharedStorage.defaults.set(data, forKey: MatchWidgetSharedStorage.playerRankingSnapshotKey)
+            defaults.set(data, forKey: MatchWidgetSharedStorage.playerRankingSnapshotKey)
         } catch {
             AppLogger.persistence.error("Player ranking widget snapshot encode failed: \(AppLogger.message(for: error), privacy: .private)")
             AppLogger.recordFailure(category: "widget", operation: "savePlayerRankings.encode", error: error)
@@ -145,7 +166,9 @@ final class MatchWidgetSnapshotStore {
         }
 
         #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.playerRankingWidgetKind)
+        if reloadWidgets {
+            WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.playerRankingWidgetKind)
+        }
         #endif
     }
 
@@ -284,7 +307,7 @@ final class MatchWidgetSnapshotStore {
     }
 
     private func shouldHideResultSpoilers(for match: TennisMatch) -> Bool {
-        let widgetDefaults = MatchWidgetSharedStorage.defaults
+        let widgetDefaults = defaults
         let showWidgetResultSpoilers = widgetDefaults.object(forKey: "match-point.widgets.show-result-spoilers") == nil
             ? true
             : widgetDefaults.bool(forKey: "match-point.widgets.show-result-spoilers")
@@ -324,7 +347,7 @@ final class MatchWidgetSnapshotStore {
     }
 
     private func loadSnapshots() -> [MatchWidgetSnapshot] {
-        guard let data = MatchWidgetSharedStorage.defaults.data(forKey: MatchWidgetSharedStorage.snapshotKey) else {
+        guard let data = defaults.data(forKey: MatchWidgetSharedStorage.snapshotKey) else {
             return []
         }
         do {
@@ -339,7 +362,7 @@ final class MatchWidgetSnapshotStore {
     private func saveAndReload(_ snapshots: [MatchWidgetSnapshot]) {
         do {
             let data = try JSONEncoder().encode(snapshots)
-            MatchWidgetSharedStorage.defaults.set(data, forKey: MatchWidgetSharedStorage.snapshotKey)
+            defaults.set(data, forKey: MatchWidgetSharedStorage.snapshotKey)
         } catch {
             AppLogger.persistence.error("Widget snapshot encode failed: \(AppLogger.message(for: error), privacy: .private)")
             AppLogger.recordFailure(category: "widget", operation: "saveAndReload.encode", error: error)
@@ -351,9 +374,11 @@ final class MatchWidgetSnapshotStore {
         }
 
         #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.widgetKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.favoritePlayerWidgetKind)
-        WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.todayWidgetKind)
+        if reloadWidgets {
+            WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.widgetKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.favoritePlayerWidgetKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: MatchWidgetSharedStorage.todayWidgetKind)
+        }
         #endif
     }
 }

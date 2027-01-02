@@ -12,7 +12,8 @@ permissions:
   contents: read
 concurrency:
   group: tournament-visual-staging-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve the running Light/Dark screenshot comparison across staging pushes.
+  cancel-in-progress: false
 jobs:
   visual:
     if: github.ref == 'refs/heads/test/ranking-sync-staging-2027' && github.event_name == 'push'

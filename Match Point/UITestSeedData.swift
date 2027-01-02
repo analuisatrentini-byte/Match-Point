@@ -20,6 +20,10 @@ enum UITestSeedData {
         let bia = Player(externalKey: "ui-bia", name: "Beatriz Haddad Maia", nationality: "BRA", isWTA: true, isFavorite: true)
         let iga = Player(externalKey: "ui-iga", name: "Iga Swiatek", nationality: "POL", isWTA: true)
 
+        let visualScenario = ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TOURNAMENT_ART")
+        // The normal interaction fixture is relative to today. Keep the
+        // visual-only edition in its own representative calendar month.
+        let visualMajorStart = TournamentCalendarDates.calendar.date(from: DateComponents(year: 2027, month: 5, day: 24)) ?? .now
         let tournament = Tournament(
             externalKey: "ui-rg",
             name: "Roland Garros",
@@ -27,8 +31,8 @@ enum UITestSeedData {
             country: "France",
             surface: "Clay",
             tour: .atp,
-            startDate: .now.addingTimeInterval(-86_400),
-            endDate: .now.addingTimeInterval(86_400 * 7),
+            startDate: visualScenario ? visualMajorStart : .now.addingTimeInterval(-86_400),
+            endDate: visualScenario ? visualMajorStart.addingTimeInterval(86_400 * 13) : .now.addingTimeInterval(86_400 * 7),
             isFavorite: true
         )
 
@@ -78,7 +82,7 @@ enum UITestSeedData {
         context.insert(tournament)
         // Explicit UI-test-only scenario. These dates are fixtures, not
         // provider or official calendar data, and never enter production.
-        if ProcessInfo.processInfo.arguments.contains("MATCH_POINT_UI_TOURNAMENT_ART") {
+        if visualScenario {
             let calendar = TournamentCalendarDates.calendar
             let year = 2027
             let venues: [(String, String, String, String, Tournament.Tour, Int, Int)] = [

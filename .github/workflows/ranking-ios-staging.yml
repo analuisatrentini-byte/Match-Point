@@ -11,8 +11,9 @@ permissions:
   contents: read
 concurrency:
   group: ranking-ios-staging
-  # Superseded staging revisions are canceled, not reported as passed.
-  cancel-in-progress: true
+  # Let the running audit finish and preserve its test evidence. A newer
+  # staging revision waits rather than canceling a running simulator.
+  cancel-in-progress: false
 jobs:
   simulator:
     # No manual dispatch and no default-branch execution. The audit build
@@ -79,7 +80,7 @@ jobs:
           if summary.get('passedTests', 0) < 1 or summary.get('failedTests', 0):
               raise SystemExit('Test execution missing or failed')
           if summary.get('skippedTests', 0):
-              print('::warning::Skipped tests are NOT validated; inspect result bundle')
+              raise SystemExit('One or more tests were skipped; full staging audit is incomplete')
           # The full plan must actually include UI and unit test targets.
           detail = json.load(open(os.path.join(p, 'match-time-audit-tests.json')))
           nodes = detail.get('testNodes', [])

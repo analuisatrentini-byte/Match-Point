@@ -171,11 +171,18 @@ struct APITennisProvider {
                 extraQuery: ["event_type": normalizedTour]
             )
 
-            return (response.result ?? []).compactMap { standing in
-                guard let rank = Int(standing.place.value), let points = Int(standing.points.value) else {
-                    return nil
+            guard response.success == 1, let standings = response.result, !standings.isEmpty else {
+                throw APIError(message: "Ranking indisponível no momento.")
+            }
+            // Reject the entire incomplete refresh rather than silently losing
+            // invalid rows and making the remaining snapshot look authoritative.
+            return try standings.map { standing in
+                let playerKey = standing.playerKey.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let rank = Int(standing.place.value), rank > 0,
+                      let points = Int(standing.points.value), points >= 0,
+                      !playerKey.isEmpty else {
+                    throw APIError(message: "O serviço retornou um registro de ranking inválido.")
                 }
-                let playerKey = standing.playerKey.value
 
                 return RankingEntryDTO(
                     id: "\(normalizedTour)-\(playerKey)",

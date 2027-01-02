@@ -204,7 +204,7 @@ struct ToursView: View {
             await runAutoSync()
         }
         .appleSportsBackground(.royal)
-        .navigationTitle("Tours")
+        .navigationTitle("Torneios")
         .onDisappear { searchText = "" }
     }
 

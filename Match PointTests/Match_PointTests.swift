@@ -1709,6 +1709,31 @@ struct Match_PointTests {
     }
 
     @MainActor
+    @Test func apiTennisProviderRejectsIncompleteRankingRefreshes() async throws {
+        // Synthetic provider contract cases, not evidence of live coverage.
+        for payload in [
+            #"{"success":0,"result":[{"player_key":1,"player":"A","place":1,"points":10}]}"#,
+            #"{"success":1,"result":[]}"#,
+            #"{"success":1,"result":[{"player_key":1,"player":"A","place":1,"points":10},{"player_key":2,"player":"B","place":2,"points":"broken"}]}"#,
+            #"{"success":1,"result":[{"player_key":"","player":"A","place":1,"points":10}]}"#
+        ] {
+            let session = URLSession.mocked { request in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(payload.utf8), response)
+            }
+            let provider = APITennisProvider(baseURL: URL(string: "https://example.com/tennis")!,
+                usesBackendProxy: true, hasBackendProxy: true, session: session)
+            do {
+                _ = try await provider.rankings(tour: "ATP")
+                Issue.record("Invalid provider ranking must fail instead of publishing a partial snapshot")
+            } catch {
+                #expect(error is APIError)
+            }
+            session.invalidateAndCancel()
+        }
+    }
+
+    @MainActor
     @Test func apiTennisProviderRetriesServerErrorsAndDecodesNumericIDs() async throws {
         final class Counter: @unchecked Sendable { var count = 0 }
         let counter = Counter()
@@ -1952,7 +1977,7 @@ struct Match_PointTests {
     }
 
     @MainActor
-    @Test func backendLeaderboardDecodingUsesServerAuthoritativeRows() throws {
+    @Test func backendLeaderboardDecodingUsesServerAssignedIdentity() throws {
         let payload = """
         {
           "ok": true,
@@ -1966,6 +1991,7 @@ struct Match_PointTests {
               "wins": 1,
               "losses": 1,
               "currentStreak": 0,
+              "isCurrentUser": true,
               "updatedAt": "2026-07-12T14:00:00.000Z"
             }
           ]
@@ -1974,7 +2000,7 @@ struct Match_PointTests {
 
         let rows = try CloudSocialBackend.decodeBackendLeaderboard(
             Data(payload.utf8),
-            currentUserRecordName: "user-a"
+            currentUserRecordName: "unrelated-local-identity"
         )
 
         #expect(rows.count == 1)
@@ -2849,8 +2875,7 @@ struct Match_PointTests {
         #expect(remainingPolls.count == 1)
     }
 
-    /// MatchWidgetSnapshotStore round-trips a live match through the App Group
-    /// store. After `replaceLiveMatches`, the persisted blob must decode back
+    /// MatchWidgetSnapshotStore round-trips a live match through an isolated store. After `replaceLiveMatches`, the persisted blob must decode back
     /// to a snapshot referencing the same player names and score.
     @MainActor
     @Test func matchWidgetSnapshotStoreEncodesAndPersistsLiveMatch() throws {
@@ -2868,17 +2893,23 @@ struct Match_PointTests {
             player2: p2,
             score: "3-2"
         )
+        let observedAt = Date()
+        match.lastUpdatedAt = observedAt
         context.insert(p1); context.insert(p2); context.insert(match)
         try context.save()
 
-        // Clean prior state from any earlier test run.
-        let store = MatchWidgetSnapshotStore.shared
-        store.replaceLiveMatches([], rankings: [])
-
+        let suiteName = "match-time.widget.test.\(UUID().uuidString)"
+        let suite = try #require(UserDefaults(suiteName: suiteName))
+        defer { suite.removePersistentDomain(forName: suiteName) }
+        let store = MatchWidgetSnapshotStore(defaults: suite)
+        // Reject an undated response instead of inventing freshness.
+        match.lastUpdatedAt = nil
+        store.replaceLiveMatches([match], rankings: [])
+        let emptyData = try #require(suite.data(forKey: "match-point.widget.match-snapshots"))
+        #expect((try JSONSerialization.jsonObject(with: emptyData) as? [[String: Any]])?.isEmpty == true)
+        match.lastUpdatedAt = observedAt
         store.replaceLiveMatches([match], rankings: [])
 
-        // Read back from the App Group store via the SAME key the widget uses.
-        let suite = UserDefaults(suiteName: "group.ALTB.Match-Point") ?? .standard
         let data = try #require(suite.data(forKey: "match-point.widget.match-snapshots"))
         let decoded = try #require(try? JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         let entry = try #require(decoded.first { ($0["id"] as? String) == "widget-live" })
@@ -2886,8 +2917,49 @@ struct Match_PointTests {
         #expect((entry["player2Name"] as? String) == "Widget2")
         #expect((entry["isLive"] as? Bool) == true)
 
-        // Cleanup so we don't pollute subsequent test runs.
+        // A timestamp-free or older update cannot overwrite the last valid score.
+        match.score = "0-0"
+        match.lastUpdatedAt = nil
+        store.update(match: match, rankings: [])
+        #expect(suite.data(forKey: "match-point.widget.match-snapshots") != nil)
+        match.lastUpdatedAt = observedAt.addingTimeInterval(-60)
+        store.replaceLiveMatches([match], rankings: [])
+        store.replaceRelevantMatches([match], rankings: [])
+        let cached = try #require(suite.data(forKey: "match-point.widget.match-snapshots"))
+        let cachedRows = try #require(try? JSONSerialization.jsonObject(with: cached) as? [[String: Any]])
+        let retained = try #require(cachedRows.first)
+        #expect((retained["lastUpdated"] as? Double) == (entry["lastUpdated"] as? Double))
+        #expect((retained["setScores"] as? [[String: String]]) == (entry["setScores"] as? [[String: String]]))
         store.replaceLiveMatches([], rankings: [])
+        let cleared = try #require(suite.data(forKey: "match-point.widget.match-snapshots"))
+        #expect((try JSONSerialization.jsonObject(with: cleared) as? [[String: Any]])?.isEmpty == true)
+    }
+
+    @MainActor
+    @Test func widgetRankingFavoriteRefreshPreservesTourReceiptTimes() throws {
+        let name = "match-time.widget.rankings.test.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = MatchWidgetSnapshotStore(defaults: defaults)
+        let p1 = Player(externalKey: "test-atp", name: "ATP test", nationality: "BR", isWTA: false)
+        let p2 = Player(externalKey: "test-wta", name: "WTA test", nationality: "BR", isWTA: true)
+        let rankings = [
+            RankingEntry(player: p1, rank: 1, points: 100, tour: .atp),
+            RankingEntry(player: p2, rank: 1, points: 100, tour: .wta)
+        ]
+        store.replaceTopRankingPlayers(rankings, refreshedTour: "WTA")
+        let oldWTA = try #require((defaults.dictionary(forKey: "match-point.widget.ranking-fetch-by-tour") as? [String: Date])?["WTA"])
+        store.replaceTopRankingPlayers(rankings, refreshedTour: "ATP")
+        let before = try #require(defaults.dictionary(forKey: "match-point.widget.ranking-fetch-by-tour") as? [String: Date])
+        #expect(before["WTA"] == oldWTA)
+        p1.isFavorite = true
+        store.replaceTopRankingPlayers(rankings)
+        let after = try #require(defaults.dictionary(forKey: "match-point.widget.ranking-fetch-by-tour") as? [String: Date])
+        #expect(before == after)
+        let blob = try #require(defaults.data(forKey: "match-point.widget.player-ranking-snapshots"))
+        let rows = try #require(try JSONSerialization.jsonObject(with: blob) as? [[String: Any]])
+        let atp = try #require(rows.first { ($0["tourRaw"] as? String) == "ATP" })
+        #expect(atp["isFavorite"] as? Bool == true)
     }
 
     @Test func liveScoreSnapshotIgnoresMissingFieldsDuringCrossCheck() {
@@ -3459,7 +3531,7 @@ struct Match_PointTests {
               "tournament_name": "Italian Open",
               "tournament_location": "Roma",
               "country_name": "Italy",
-              "tournament_surface": "Clay",
+              "tournament_sourface": "Clay",
               "tournament_type": "WTA",
               "tournament_date_start": "2026-05-06",
               "tournament_date_end": "2026-05-19"
@@ -3479,6 +3551,7 @@ struct Match_PointTests {
         #expect(tournaments[0].surface == "Hard")
         #expect(tournaments[1].id == "wta-italian-open")
         #expect(tournaments[1].tour == "WTA")
+        #expect(tournaments[1].surface == "Clay")
     }
 
     @Test func apiTennisStandingDTODecodesAndProducesRankingEntries() throws {
@@ -3500,10 +3573,10 @@ struct Match_PointTests {
             },
             {
               "place": "2",
-              "player_name": "Carlos Alcaraz",
+              "player": "Carlos Alcaraz",
               "player_key": "10421",
               "movement": "up",
-              "country_name": "Spain",
+              "country": "Spain",
               "points": "9950",
               "league": "ATP"
             }
@@ -3520,6 +3593,27 @@ struct Match_PointTests {
         #expect(standings[0].place.value == "1")
         #expect(standings[0].points.value == "11330")
         #expect(standings[0].countryName == "Italy")
+        #expect(standings[1].playerName == "Carlos Alcaraz")
+        #expect(standings[1].countryName == "Spain")
+    }
+
+    @Test func apiStringDoesNotTrapOnOutOfRangeNumbers() throws {
+        let decoded = try JSONDecoder().decode(APIString.self, from: Data("1e100".utf8))
+        #expect(Double(decoded.value) == 1e100)
+        #expect(Int(decoded.value) == nil)
+    }
+
+    @Test func apiTennisStandingRejectsMissingAndConflictingIdentityAliases() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        for payload in [
+            #"{"player_key":1,"place":1,"points":10}"#,
+            #"{"player_key":1,"place":1,"points":10,"player":"A","player_name":"B"}"#
+        ] {
+            #expect(throws: DecodingError.self) {
+                try decoder.decode(APIStanding.self, from: Data(payload.utf8))
+            }
+        }
     }
 
     @Test func apiTennisLiveMatchDTOCarriesServeGameAndPointFields() throws {

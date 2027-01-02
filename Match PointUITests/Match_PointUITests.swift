@@ -42,14 +42,15 @@ final class Match_PointUITests: XCTestCase {
 
         tapTab("Partidas")
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
 
         tapTab("Jogadores")
         XCTAssertTrue(app.descendants(matching: .any)["my-players-screen"].waitForExistence(timeout: 5)
                       || app.staticTexts["Meus favoritos"].waitForExistence(timeout: 5))
 
-        tapTab("Conversas")
+        tapTab("Diário")
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-screen"].waitForExistence(timeout: 5))
 
         tapTab("Torneios")
@@ -57,7 +58,8 @@ final class Match_PointUITests: XCTestCase {
 
         tapTab("Perfil")
         guard app.descendants(matching: .any)["profile-screen"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Profile root was not available in this UI test environment.")
+            XCTFail("Seeded Profile root was not available in this UI test environment.")
+            return
         }
     }
 
@@ -72,7 +74,8 @@ final class Match_PointUITests: XCTestCase {
 
         tapTab("Partidas")
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
         XCTAssertTrue(app.staticTexts["Carlos Alcaraz"].waitForExistence(timeout: 5))
     }
@@ -83,13 +86,14 @@ final class Match_PointUITests: XCTestCase {
 
         tapTab("Perfil")
         guard app.descendants(matching: .any)["profile-screen"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Profile root was not available in this UI test environment.")
+            XCTFail("Seeded Profile root was not available in this UI test environment.")
+            return
         }
         let newPrediction = app.buttons["profile-new-prediction"]
         scrollUntilVisible(newPrediction)
         XCTAssertTrue(newPrediction.waitForExistence(timeout: 5))
 
-        tapTab("Conversas")
+        tapTab("Diário")
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-tab"].waitForExistence(timeout: 5))
 
@@ -136,7 +140,7 @@ final class Match_PointUITests: XCTestCase {
     func testReportAndModerationCommentFlow() throws {
         launchSeededApp()
 
-        tapTab("Conversas")
+        tapTab("Diário")
 
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-screen"].waitForExistence(timeout: 5))
         let report = app.buttons["local-report-comment"].firstMatch
@@ -182,7 +186,8 @@ final class Match_PointUITests: XCTestCase {
         launchSeededApp(extraArguments: ["MATCH_POINT_UI_START_MATCHES"])
 
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
         let match = app.buttons.containing(.staticText, identifier: "Carlos Alcaraz vs Jannik Sinner").firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 5))
@@ -198,7 +203,8 @@ final class Match_PointUITests: XCTestCase {
         launchSeededApp(extraArguments: ["MATCH_POINT_UI_START_PROFILE"])
 
         guard app.descendants(matching: .any)["profile-screen"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Profile root was not available in this UI test environment.")
+            XCTFail("Seeded Profile root was not available in this UI test environment.")
+            return
         }
         let historyRow = app.descendants(matching: .any).matching(identifier: "bet-history-row").firstMatch
         scrollUntilVisible(historyRow)
@@ -239,7 +245,8 @@ final class Match_PointUITests: XCTestCase {
         ])
 
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
     }
 
@@ -252,7 +259,8 @@ final class Match_PointUITests: XCTestCase {
         ])
 
         guard app.descendants(matching: .any)["profile-screen"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Profile root was not available in this UI test environment.")
+            XCTFail("Seeded Profile root was not available in this UI test environment.")
+            return
         }
         let newPrediction = app.buttons["profile-new-prediction"]
         scrollUntilVisible(newPrediction, maxSwipes: 10)
@@ -280,7 +288,7 @@ final class Match_PointUITests: XCTestCase {
             "-UIPreferredContentSizeCategoryName",
             "UICTContentSizeCategoryAccessibilityXXXL"
         ])
-        tapTab("Conversas")
+        tapTab("Diário")
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["social-feed-tab"].waitForExistence(timeout: 5))
     }
@@ -293,7 +301,8 @@ final class Match_PointUITests: XCTestCase {
         launchSeededApp()
         tapTab("Perfil")
         guard app.descendants(matching: .any)["profile-screen"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Profile root was not available in this UI test environment.")
+            XCTFail("Seeded Profile root was not available in this UI test environment.")
+            return
         }
 
         // Profile → settings gear (icon-only in the header when compact)
@@ -321,7 +330,8 @@ final class Match_PointUITests: XCTestCase {
     func testMatchScoreboardRowsExposeCombinedAccessibilityLabels() throws {
         launchSeededApp(extraArguments: ["MATCH_POINT_UI_START_MATCHES"])
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
 
         let match = app.buttons.containing(.staticText, identifier: "Carlos Alcaraz vs Jannik Sinner").firstMatch
@@ -345,7 +355,8 @@ final class Match_PointUITests: XCTestCase {
             // the full MatchScoreboardView. If the assertion below fails only
             // because the scoreboard wasn't reached, skip rather than false-
             // negative on the grouping guard.
-            throw XCTSkip("Seeded match detail did not surface a scoreboard row in this environment.")
+            XCTFail("Seeded match detail did not surface a scoreboard row in this environment.")
+            return
         }
         XCTAssertTrue(combinedRow.label.localizedCaseInsensitiveContains("set 1"),
                       "Scoreboard row must expose a combined 'set 1' label to VoiceOver, got: \(combinedRow.label)")
@@ -355,7 +366,8 @@ final class Match_PointUITests: XCTestCase {
     func testFavoriteToolbarButtonExposesAccessibilityLabel() throws {
         launchSeededApp(extraArguments: ["MATCH_POINT_UI_START_MATCHES"])
         guard app.staticTexts["matches-live-center-title"].waitForExistence(timeout: 5) else {
-            throw XCTSkip("Seeded Matches root was not available in this UI test environment.")
+            XCTFail("Seeded Matches root was not available in this UI test environment.")
+            return
         }
 
         let match = app.buttons.containing(.staticText, identifier: "Carlos Alcaraz vs Jannik Sinner").firstMatch
@@ -483,7 +495,7 @@ final class Match_PointUITests: XCTestCase {
     @MainActor
     func testPollVoteUpdatesPercentageLabel() throws {
         launchSeededApp()
-        tapTab("Conversas")
+        tapTab("Diário")
 
         // The seeded poll card exposes a button per option with a percentage
         // label. Tapping the first option should leave the cards visible
@@ -621,7 +633,7 @@ final class Match_PointUITests: XCTestCase {
             return app.staticTexts["matches-live-center-title"].exists || app.navigationBars.staticTexts["Partidas"].exists
         case "Jogadores":
             return app.descendants(matching: .any)["my-players-screen"].exists || app.staticTexts["Meus favoritos"].exists
-        case "Conversas":
+        case "Diário":
             return app.descendants(matching: .any)["social-feed-screen"].exists
         case "Torneios":
             return app.descendants(matching: .any)["circuit-section-picker"].exists

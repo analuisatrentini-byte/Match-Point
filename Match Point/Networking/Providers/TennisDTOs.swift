@@ -23,7 +23,9 @@ nonisolated struct APIString: Decodable, Hashable {
         } else if let int = try? container.decode(Int.self) {
             self.value = String(int)
         } else if let double = try? container.decode(Double.self) {
-            self.value = double.rounded(.towardZero) == double ? String(Int(double)) : String(double)
+            // A provider may send an enormous numeric identifier or value.
+            // Int(double) traps outside Int's range; exact conversion does not.
+            self.value = Int(exactly: double).map { String($0) } ?? String(double)
         } else if let bool = try? container.decode(Bool.self) {
             self.value = bool ? "1" : "0"
         } else {
@@ -283,11 +285,32 @@ nonisolated struct APITournament: Decodable {
         case tournamentName
         case tournamentLocation
         case countryName
-        case tournamentSurface = "tournamentSourface"
+        case tournamentSurface
+        case tournamentSourface
         case tournamentType
         case eventTypeType
         case tournamentDateStart
         case tournamentDateEnd
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tournamentKey = try c.decode(APIString.self, forKey: .tournamentKey)
+        tournamentName = try c.decode(String.self, forKey: .tournamentName)
+        tournamentLocation = try c.decodeIfPresent(String.self, forKey: .tournamentLocation)
+        countryName = try c.decodeIfPresent(String.self, forKey: .countryName)
+        // The provider historically spells this key "tournament_sourface".
+        // Also accept its corrected spelling; do not invent a surface.
+        let original = try c.decodeIfPresent(String.self, forKey: .tournamentSourface)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let corrected = try c.decodeIfPresent(String.self, forKey: .tournamentSurface)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        tournamentSurface = original.flatMap { $0.isEmpty ? nil : $0 }
+            ?? corrected.flatMap { $0.isEmpty ? nil : $0 }
+        tournamentType = try c.decodeIfPresent(String.self, forKey: .tournamentType)
+        eventTypeType = try c.decodeIfPresent(String.self, forKey: .eventTypeType)
+        tournamentDateStart = try c.decodeIfPresent(String.self, forKey: .tournamentDateStart)
+        tournamentDateEnd = try c.decodeIfPresent(String.self, forKey: .tournamentDateEnd)
     }
 }
 
@@ -300,10 +323,34 @@ nonisolated struct APIStanding: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case playerKey
-        case playerName = "player"
-        case countryName = "country"
+        case playerName, player
+        case countryName, country
         case place
         case points
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        playerKey = try c.decode(APIString.self, forKey: .playerKey)
+        let primary = try c.decodeIfPresent(String.self, forKey: .player)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let alias = try c.decodeIfPresent(String.self, forKey: .playerName)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let primary, let alias, !primary.isEmpty, !alias.isEmpty,
+           primary.caseInsensitiveCompare(alias) != .orderedSame {
+            throw DecodingError.dataCorruptedError(forKey: .playerName, in: c, debugDescription: "Conflicting player names")
+        }
+        guard let name = primary.flatMap({ $0.isEmpty ? nil : $0 }) ?? alias,
+              !name.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .playerName, in: c, debugDescription: "Missing player name")
+        }
+        playerName = name
+        let canonicalCountry = try c.decodeIfPresent(String.self, forKey: .country)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let aliasCountry = try c.decodeIfPresent(String.self, forKey: .countryName)
+        countryName = canonicalCountry.flatMap { $0.isEmpty ? nil : $0 } ?? aliasCountry
+        place = try c.decode(APIString.self, forKey: .place)
+        points = try c.decode(APIString.self, forKey: .points)
     }
 }
 
